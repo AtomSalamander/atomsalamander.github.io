@@ -6,6 +6,7 @@
 //  • у мастера — следит за трекером инициативы и снимает эффекты, когда наступает нужный ход.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { NS, STATE, INIT, CH, ALLOW, SEL, LOOP, normState, canEnd } from "./const.js";
+import { beamCount } from "./volley.js";
 import { ABIL, paint, aimKind, radOf, sized, upcasted } from "./abilities.js";
 import { play, startAura, startZone, stopAura, stopAll, label, tokens, grid, loopFlash, loopMark, LOOP_PEAK } from "./engine.js";
 import { turnEvents, applyEvents, samePos, makeEffects } from "./turns.js";
@@ -121,7 +122,7 @@ async function onPlay(m) {
   let hits = {};
   const A = ABIL[m.a] ? sized(paint(ABIL[m.a], m.el), m.rad) : null;
   if (ready && A) { try {
-    hits = await play(m.v === "save" && A.castSave ? { ...A, cast: A.castSave } : A, m.c, m.t || [], { pt: m.pt, pts: Array.isArray(m.pts) ? m.pts.slice(0, 8) : undefined, asTarget: !!m.pa });
+    hits = await play(m.v === "save" && A.castSave ? { ...A, cast: A.castSave } : A, m.c, m.t || [], { beams: beamCount(A,m.beams), pt: m.pt, pts: Array.isArray(m.pts) ? m.pts.slice(0, 8) : undefined, asTarget: !!m.pa });
   } catch (e) { console.warn("[fx] play", e); } }
   for (const [tid, eid] of Object.entries(m.e || {})) hold.set(eid, Date.now() + (hits[tid] || 0) + ((A && A.auraDelay) || 0) + 150);
   if (m.z) hold.set(m.z, Date.now() + ((A && A.zoneDelay) || 0));
@@ -238,6 +239,8 @@ async function onCast(m) {
   if (!ready) return note("Сцена ещё не загружена");
   const kind = aimKind(A), sel = loadSel();
   const c = await resolveCaster(sel.c);
+  const beams = beamCount(A, m.beams);
+  if (A.requiresCaster && !c) return note(`Выбери заклинателя: выдели его токен и нажми ${KEY_CASTER}`);
   if (A.id === "dragons-breath" && c) {   // стихия из «наделения» на этом токене
     const b = state.e.find(e => e.a === "dragons-breath-buff" && e.tok === c.id && e.el);
     if (b) m = { ...m, el: b.el };
@@ -247,6 +250,11 @@ async function onCast(m) {
   const save = m.v === "save";
 
   const fireWith = async ({ pt, pts, targets, asPoint, tok }) => {
+    if (A.requiresCaster) {
+      targets = targets.filter(t => t.id !== c.id);
+      if (!targets.length) return note("Выбери другую цель, не заклинателя");
+    }
+    if (A.volley) targets = targets.slice(0, beams);
     if (A.teleport && pt && c && !save) pt = await snapFor(c.id, pt);
     const { e, list, lost } = makeEffects({ A, c, targets, dur: save ? null : m.dur, chips, uid, el: m.el });
     const rad = radOf(A, m.rad);
@@ -256,7 +264,7 @@ async function onCast(m) {
       const on = A.attachable && tok && tok.id ? tok : null;
       list.push({ id: z, a: A.id, tok: on ? on.id : null, pt: { x: pt.x, y: pt.y }, rr: rad || A.area.radius, tn: on ? on.name : "точка", w: null, m: "x", n: 1, k: 0 });
     }
-    const msg = { op: "play", a: A.id, v: m.v, c: c ? c.id : null, t: targets.map(t => t.id), pt: pt || undefined, pts: pts && pts.length ? pts : undefined, pa: asPoint ? 1 : undefined, el: m.el, e, rad: rad || undefined, z };
+    const msg = { op: "play", a: A.id, beams, v: m.v, c: c ? c.id : null, t: targets.map(t => t.id), pt: pt || undefined, pts: pts && pts.length ? pts : undefined, pa: asPoint ? 1 : undefined, el: m.el, e, rad: rad || undefined, z };
     await OBR.broadcast.sendMessage(CH, msg, { destination: "REMOTE" });
     const played = onPlay(msg);
     if (A.teleport && pt && c && !save) {
@@ -302,7 +310,7 @@ async function onCast(m) {
     }
     if (kind === "dir" && !c) return note(`Сначала выбери заклинателя: выдели свой токен и нажми ${KEY_CASTER}`);
     await startPick({
-      A, cId: c ? c.id : undefined, color, isGM, allowPoint: kind === "dir",
+      A, beams, cId: c ? c.id : undefined, color, isGM, allowPoint: kind === "dir",
       onFire: ({ pt, targets }) => fireWith({ pt, targets, asPoint: !targets.length && !!pt }),
     });
   } catch (e) {

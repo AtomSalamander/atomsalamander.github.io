@@ -1,6 +1,7 @@
 // Движок анимаций: рисует локальные объекты на карте у каждого игрока
 // (не синхронизируются по сети — поэтому анимация плавная и не нагружает комнату).
 import OBR, { buildEffect, buildCurve, buildImage } from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import { drawVolley, beamCount } from "./volley.js";
 import { GLYPHS } from "./glyphs.js";
 
 import { makeAstra } from "./astra/player.js";
@@ -447,6 +448,7 @@ export async function tokens(ids) {
 export async function play(A, cId, tIds = [], opt = {}) {
   const hits = {}, ret = {}, mp = {};   // ret — когда «обратный» снаряд долетел до заклинателя; mp — точки промаха
   if (!A) return hits;
+  if (A.volley) tIds = tIds.slice(0, beamCount(A,opt.beams));
   const stamp=epoch, astraEpoch = astra.epoch();
   await grid();
   const info = await tokens([...new Set([cId, ...tIds].filter(Boolean))]);
@@ -454,6 +456,7 @@ export async function play(A, cId, tIds = [], opt = {}) {
   let T = tIds.filter(id => info[id]).map(id => ({ id, ...info[id] }));
   const pt0 = opt.pt || (Array.isArray(opt.pts) && opt.pts[0]) || null;   // несколько точек (Метеоритный дождь) — первая считается «точкой области»
   const PT = pt0 && isFinite(pt0.x) && isFinite(pt0.y) ? { id: "@pt", x: +pt0.x, y: +pt0.y, r: DPI / 2 } : null;
+  if (A.requiresCaster && (!C || !T.some(t => t.id !== C.id))) return hits;
   if (!T.length && C && !PT) T = [C];
   if (!T.length && PT && opt.asTarget) T = [PT];   // направленное заклинание «в место» — точка как цель
   if (!T.length && !PT) return hits;
@@ -468,6 +471,10 @@ export async function play(A, cId, tIds = [], opt = {}) {
   if(stamp!==epoch)return hits;
   for (const step of A.cast || []) {
     const st={...step,finish:step.finish??finish(A.id,A.visualElement)};
+    if (st.fx === "volley") {
+      Object.assign(hits, drawVolley(brush, C, T, A, opt.beams, st, DPI));
+      continue;
+    }
     if (st.fx === "astra-solar-rift") {
       const points = Array.isArray(opt.pts) && opt.pts.length ? opt.pts : [pointOf()];
       Object.assign(hits, await astra.run(points, T, DPI, A.area?.radius || 40, st, astraEpoch));

@@ -6,6 +6,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { CH, ALLOW, SEL } from "./const.js";
 import { ABIL, ELEMENTS, radOf, slotOf, picksOf, targetsWord } from "./abilities.js";
+import { beamCount, beamLabel } from "./volley.js";
 import { label } from "./engine.js";
 import { BK, loadBar, saveBar, openBar, closeBar, barSize } from "./barctl.js";
 
@@ -46,20 +47,21 @@ function draw() {
   drawWho();
   const S = b.slots.map((s, i) => ({ s, i, A: ABIL[s.a] })).filter(x => x.A);
   $("grid").innerHTML = S.length ? S.map(({ s, i, A }) => {
-    const el = slotEl(A, s), R = slotR(A, s), L = slotL(A, s), E = el && ELEMENTS[el], c = E ? E.c1 : "#b48cff", tw = two(A);
+    const el = slotEl(A, s), R = slotR(A, s), L = slotL(A, s), B = beamCount(A,s.beams), E = el && ELEMENTS[el], c = E ? E.c1 : B ? "#fc3658" : "#b48cff", tw = two(A);
     const v1 = A.attack ? "попадание" : "провал спаса", v2 = A.attack ? "промах" : "спасбросок пройден";
     const how = tw ? `ЛКМ — ${b.alt ? v2 : v1}, ПКМ — ${b.alt ? v1 : v2}` : A.self ? "ЛКМ — применить на себя" : A.area ? "ЛКМ — прицелиться областью" : "ЛКМ — выбрать цель на карте";
-    const tip = `${A.name}${E ? " (" + E.name + ")" : ""}\n${how}${A.elements ? "\nКружок слева или колесо мыши — сменить вид" : ""}${R ? "\nКружок с числом: ЛКМ / ПКМ или колесо мыши — радиус" : ""}${L ? `\nЯчейка ${L} ур. — до ${picksOf(A, L)} ${targetsWord(picksOf(A, L))}\nКружок с числом: ЛКМ / ПКМ или колесо мыши — уровень ячейки` : ""}${A.zone && A.attachable && s.att !== false ? "\nКлик по токену — прикрепить к нему, Alt+клик — в точку" : ""}\nПКМ во время наведения — отмена`;
+    const tip = `${A.name}${E ? " (" + E.name + ")" : ""}\n${how}${B ? `\n${beamLabel(B)} · кружок с числом: ЛКМ +, ПКМ −, колесо — сменить число лучей` : ""}${A.elements ? "\nКружок слева или колесо мыши — сменить вид" : ""}${R ? "\nКружок с числом: ЛКМ / ПКМ или колесо мыши — радиус" : ""}${L ? `\nЯчейка ${L} ур. — до ${picksOf(A, L)} ${targetsWord(picksOf(A, L))}\nКружок с числом: ЛКМ / ПКМ или колесо мыши — уровень ячейки` : ""}${A.zone && A.attachable && s.att !== false ? "\nКлик по токену — прикрепить к нему, Alt+клик — в точку" : ""}\nПКМ во время наведения — отмена`;
     const pk = pick === i && A.elements ? `<div class="pk">${A.elements.map(k => {
       const X = ELEMENTS[k] || {};
       return `<b data-pe="${esc(k)}" class="${k === el ? "on" : ""}" style="--e:${esc(X.c1 || "#b48cff")}" title="${esc(X.name || k)}">${EMO[k] || "●"}</b>`;
     }).join("")}</div>` : "";
     return `<div class="t${canUse(A.id) ? "" : " off"}${tw ? " two" : ""}" data-i="${i}" style="--c:${esc(c)}" title="${esc(tip)}" draggable="${edit}">` +
       (A.elements ? `<b class="ev" data-ev="${i}" title="Сменить вид">${EMO[el] || "●"}</b>` : "") +
+      (B ? `<b class="ev rd" data-bv="${i}" title="${beamLabel(B)}: ЛКМ +, ПКМ −, колесо">${B}</b>` : "") +
       (R ? `<b class="ev rd" data-rv="${i}" title="Радиус ${R} фт: ЛКМ +, ПКМ −, колесо">${R}</b>` : "") +
       (L ? `<b class="ev rd" data-sv="${i}" title="Ячейка ${L} ур. → ${picksOf(A, L)} ${targetsWord(picksOf(A, L))}: ЛКМ +, ПКМ −, колесо">${L}</b>` : "") +
       (A.aura ? "<u>⏳</u>" : "") + (tw ? `<s>${A.attack ? "💨" : "🛡️"}</s>` : "") +
-      `<i>${esc(A.icon || "✨")}</i><span>${esc(short(A, el) + (R ? " · " + R + " фт" : "") + (L ? " · " + picksOf(A, L) + " ц." : ""))}</span>` +
+      `<i>${esc(A.icon || "✨")}</i><span>${esc(short(A, el) + (B ? " · " + beamLabel(B) : "") + (R ? " · " + R + " фт" : "") + (L ? " · " + picksOf(A, L) + " ц." : ""))}</span>` +
       `<button class="x" data-x="${i}" title="Убрать">✕</button>${pk}</div>`;
   }).join("") : `<div class="empty" style="grid-column:1/-1">Пока пусто.<br>Выбери заклинание в панели ✨ Эффекты и нажми ⭐</div>`;
   $("foot").hidden = !S.length;
@@ -85,6 +87,12 @@ function stepS(i, d, wrap) {
   if (wrap && v > u.top) v = u.base;
   b.slots[i] = { ...s, slot: slotOf(A, v) }; saveBar(b); draw();
 }
+function stepB(i, d, wrap) {
+  const s = b.slots[i], A = ABIL[s.a];
+  let n = beamCount(A,s.beams) + d;
+  if (wrap && n > A.volley.max) n = 1;
+  b.slots[i] = {...s, beams:beamCount(A,n)}; saveBar(b); draw();
+}
 let wheelT = 0;
 function cycle(i, d) {
   const s = b.slots[i], A = s && ABIL[s.a]; if (!A || !A.elements) return;
@@ -96,7 +104,7 @@ function cycle(i, d) {
 async function cast(i, rmb) {
   const s = b.slots[i], A = s && ABIL[s.a]; if (!A) return;
   const second = two(A) && (!!b.alt !== !!rmb);
-  const msg = { op: rmb ? "rmb" : "cast", a: A.id, v: second ? "save" : undefined, el: slotEl(A, s), rad: slotR(A, s), slot: slotL(A, s), dur: s.dur || null, att: s.att };
+  const msg = { op: rmb ? "rmb" : "cast", a: A.id, v: second ? "save" : undefined, el: slotEl(A, s), rad: slotR(A, s), slot: slotL(A, s), beams: beamCount(A,s.beams), dur: s.dur || null, att: s.att };
   if (!canUse(A.id)) {
     if (!rmb) return OBR.notification.show("🔒 Мастер закрыл эту способность").catch(() => {});
     msg.a = "";   // закрытую способность ПКМ не применит, но наведение отменит
@@ -115,6 +123,7 @@ function wire() {
       const pe = ev.target.closest("[data-pe]");
       if (pe) { ev.stopPropagation(); pick = null; return setEl(i, pe.dataset.pe); }
       if (ev.target.closest(".pk")) return;
+      if (ev.target.closest("[data-bv]")) { ev.stopPropagation(); return stepB(i, 1, true); }
       if (ev.target.closest("[data-rv]")) { ev.stopPropagation(); return stepR(i, 1, true); }
       if (ev.target.closest("[data-sv]")) { ev.stopPropagation(); return stepS(i, 1, true); }
       if (ev.target.closest("[data-ev]")) { ev.stopPropagation(); pick = pick === i ? null : i; return draw(); }
@@ -124,16 +133,17 @@ function wire() {
     t.oncontextmenu = ev => {
       ev.preventDefault();
       if (pick !== null) { pick = null; return draw(); }
+      if (!edit && ev.target.closest("[data-bv]")) return stepB(i, -1);
       if (!edit && ev.target.closest("[data-rv]")) return stepR(i, -1);
       if (!edit && ev.target.closest("[data-sv]")) return stepS(i, -1);
       if (!edit) cast(i, true);
     };
     t.onwheel = ev => {
       const s = b.slots[i], A = s && ABIL[s.a];
-      if (!A || edit || (!A.elements && !slotR(A, s) && !slotL(A, s))) return;
+      if (!A || edit || (!A.volley && !A.elements && !slotR(A, s) && !slotL(A, s))) return;
       ev.preventDefault();
       const n = Date.now(); if (n - wheelT < 140) return; wheelT = n;
-      if (A.elements) cycle(i, ev.deltaY > 0 ? 1 : -1); else if (slotL(A, s)) stepS(i, ev.deltaY > 0 ? -1 : 1); else stepR(i, ev.deltaY > 0 ? -1 : 1);
+      if (A.volley) stepB(i, ev.deltaY > 0 ? -1 : 1); else if (A.elements) cycle(i, ev.deltaY > 0 ? 1 : -1); else if (slotL(A, s)) stepS(i, ev.deltaY > 0 ? -1 : 1); else stepR(i, ev.deltaY > 0 ? -1 : 1);
     };
     t.ondragstart = ev => { if (!edit) return ev.preventDefault(); dragI = i; ev.dataTransfer.effectAllowed = "move"; };
     t.ondragover = ev => { if (dragI === null) return; ev.preventDefault(); t.classList.add("over"); };

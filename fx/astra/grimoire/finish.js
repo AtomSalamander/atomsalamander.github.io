@@ -1,5 +1,6 @@
 // Art direction only. Rules, target selection and hit times belong to the ability catalogue.
 const schools={
+ crimson:['eldritch-blast'], enchant:['hold-person','beholder-paralyzing-ray'], crystal:['mind-sliver'],
  fire:['firebolt','fireball'], life:['heal','laara-redemption-heal'], light:['bless','sacred-flame','laara-command','laara-word-shield','laara-pain-suppression','lens-shard'],
  shade:['niala-name-theft','justiciar-shadow-net','justiciar-net-pull','curse','boss-dusk','shadow-step','laara-dark-void','darkness'],
  mind:['guurdezh-swing-watch','laara-mind-blast'], faith:['shield'], ward:['shield-spell','mage-armor'], stone:['armor-of-richter','bow-shot'],
@@ -8,7 +9,8 @@ const schools={
 const byId=Object.fromEntries(Object.entries(schools).flatMap(([type,ids])=>ids.map(id=>[id,type])));
 const elemental={fire:'fire',cold:'ice',acid:'acid',poison:'venom',lightning:'electric',thunder:'echo',psychic:'mind',radiant:'light',necrotic:'shade'};
 export const finish=(id,element)=>elemental[element]||byId[id]||'prism';
-const pigments={ // body / specular / deepest shadow
+const pigments={
+ crimson:['#fb153c','#ffe7d9','#42051e'],enchant:['#cb3cef','#ffb7f0','#380e57'],crystal:['#6390fc','#d0ffff','#19295c'], // body / specular / deepest shadow
  fire:['#fb622c','#fff1af','#441427'],ice:['#62cbed','#efffff','#203a64'],acid:['#bedc37','#f7ffb8','#344125'],venom:['#62b854','#d8ffab','#21392c'],
  threshold:['#37c8ff','#dcfaff','#101225'],faith:['#ffc252','#fff5cf','#614225'], electric:['#3277ff','#ffe470','#222d55'], storm:['#6caaff','#efffff','#273156'],echo:['#a99bda','#edf0ff','#2a324e'],mind:['#d67de0','#ffe3ff','#381e4c'],
  life:['#65ce9d','#edffce','#1e473e'],light:['#f3bd64','#fff6cf','#67402d'],shade:['#9276bf','#d5c3fa','#171327'],

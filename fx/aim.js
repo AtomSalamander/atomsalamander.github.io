@@ -5,6 +5,7 @@
 //  • A.pick = {max, range} — выбор нескольких целей как в BG3 (Благословение): клик отмечает/снимает,
 //    счётчик-«пипсы» у курсора, на max целей заклинание срабатывает само, Enter — раньше, Backspace — снять последнюю.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
+import { beamCount, beamLabel } from "./volley.js";
 import { NS } from "./const.js";
 import { grid, prim, tokens } from "./engine.js";
 
@@ -129,7 +130,7 @@ async function drawPick(p, force) {
   await OBR.scene.local.updateItems(ids, ds => {
     for (const d of ds) {
       if (s.ringTok.has(d.id)) {
-        const t = s.ringTok.get(d.id), on = want.has(t), pk = s.picked.has(t);
+        const t = s.ringTok.get(d.id), on = want.has(t), pk = s.picked.includes(t);
         d.style.strokeOpacity = on ? 0.95 : 0; d.style.fillOpacity = pk ? 0.22 : on ? 0.1 : 0;
         d.scale = t === hovId ? { x: 1.08, y: 1.08 } : { x: 1, y: 1 };
         continue;
@@ -227,6 +228,10 @@ function hovFrom(s, p, ev) {
   if (it && s.ringTok.has(it.id)) return s.byId.get(s.ringTok.get(it.id));
   return p ? tokAt(p) : null;
 }
+function togglePick(s,id) {
+  const i = s.picked.indexOf(id);
+  if (i < 0) s.picked.push(id); else s.picked.splice(i,1);
+}
 async function fireMulti(s) {
   if (S !== s || s.firing) return;
   s.firing = true;
@@ -236,14 +241,16 @@ async function fireMulti(s) {
 }
 async function pickMulti(s, p, ev, enter) {
   if (s.firing) return;
-  if (enter) return s.picked.size ? fireMulti(s) : note(`Отметь хотя бы одну цель (до ${s.multi})`);
+  if (enter) return s.picked.length ? fireMulti(s) : note(`Отметь хотя бы одну цель (до ${s.multi})`);
   const hov = hovFrom(s, p, ev);
   if (!hov) return;
-  if (s.far.has(hov.id)) return note(`Слишком далеко — дальность ${s.A.pick.range} фт`);
-  if (s.picked.has(hov.id)) s.picked.delete(hov.id);   // повторный клик — снять отметку
-  else if (s.picked.size < s.multi) s.picked.add(hov.id);
+  if (s.far.has(hov.id)) return note(`Слишком далеко — дальность ${s.A.volley?.range ?? s.A.pick.range} фт`);
+  if (s.beams) {
+    if (s.picked.length < s.multi) s.picked.push(hov.id); // повторный клик назначает ещё один луч
+    if (s.picked.length === s.multi) return fireMulti(s);
+  } else if (s.picked.includes(hov.id) || s.picked.length < s.multi) togglePick(s,hov.id);
   await drawPick(p || hov, true);
-  if (s.picked.size >= s.multi) setTimeout(() => fireMulti(s), 250);   // набрали все цели — применяем сами
+  if (!s.beams && s.picked.length === s.multi) setTimeout(() => { if (s.picked.length === s.multi) fireMulti(s); }, 250);   // набрали все цели — применяем сами
 }
 
 async function firePick(p, ev, enter) {
@@ -257,7 +264,7 @@ async function firePick(p, ev, enter) {
     else if (p) hov = tokAt(p);
     if (ev && ev.shiftKey) {   // Shift+клик — отметить / снять отметку и продолжить выбор
       if (!hov) return;
-      s.picked.has(hov.id) ? s.picked.delete(hov.id) : s.picked.add(hov.id);
+      togglePick(s,hov.id);
       return drawPick(p, true);
     }
   }
@@ -296,7 +303,7 @@ async function arm(s, items, label, first) {
       else if (ev.key === "Enter" && s.kind === "pick" && S === s) firePick(s.last && s.last.p, null, true);
       else if (ev.key === "Enter" && s.count && S === s) fireMany(s);
       else if (ev.key === "Backspace" && s.count && S === s) unplace();
-      else if (ev.key === "Backspace" && s.multi && S === s && s.picked.size) { s.picked.delete([...s.picked].pop()); drawPick((s.last && s.last.p) || s.C || { x: 0, y: 0 }, true); }
+      else if (ev.key === "Backspace" && s.multi && S === s && s.picked.length) { s.picked.pop(); drawPick((s.last && s.last.p) || s.C || { x: 0, y: 0 }, true); }
     },
     onDeactivate: () => { if (S === s) cancelAim(); },   // переключили инструмент — отмена
   });
@@ -373,18 +380,18 @@ export async function startAim({ A, cId, color = "#ff7a1a", isGM = false, attach
 
 // Выбор цели кликом: по токену (Shift — несколько) или по месту (allowPoint).
 // cId — заклинатель (может не быть: тогда без линии); onFire({pt|null, targets})
-export async function startPick({ A, cId, color = "#b48cff", isGM = false, allowPoint = true, onFire }) {
+export async function startPick({ A, beams, cId, color = "#b48cff", isGM = false, allowPoint = true, onFire }) {
   if (S) await cleanup();
   const DPI = await grid();
   const C = cId ? (await tokens([cId]))[cId] : null;
   if (cId && !C) throw new Error("caster not found");
-  const toks = await sceneTokens(isGM);
+  const toks = (await sceneTokens(isGM)).filter(t => !A.requiresCaster || t.id !== cId);
   const s = {
     kind: "pick", A, DPI, onFire, toks, allowPoint, C: C ? { ...C, id: cId } : null,
-    byId: new Map(toks.map(t => [t.id, t])), picked: new Set(), hovId: null,
+    byId: new Map(toks.map(t => [t.id, t])), picked: [], beams:beamCount(A,beams), hovId: null,
     ui: {}, rings: new Map(), ringTok: new Map(), lit: new Set(), shapeIds: [], allIds: [],
   };
-  const pk = A && A.pick && A.pick.max > 1 ? A.pick : null;
+  const pk = s.beams ? {max:s.beams, range:A.volley.range} : A && A.pick && A.pick.max > 1 ? A.pick : null;
   if (pk) {   // BG3-выбор: до max целей, дальше дальности — нельзя
     s.multi = pk.max; s.allowPoint = false; s.far = new Set();
     s.range = pk.range && C ? pk.range / (await feetPerCell()) * DPI : 0;
@@ -415,8 +422,10 @@ export async function startPick({ A, cId, color = "#b48cff", isGM = false, allow
   if (s.far) for (const r of rs) if (s.far.has(s.ringTok.get(r.id))) { r.style.strokeColor = "#8c8c8c"; r.style.fillColor = "#8c8c8c"; r.style.strokeDash = [DPI * 0.08, DPI * 0.08]; }
   items.push(...rs);
   const c0 = C || toks[0] || { x: 0, y: 0 };
-  await arm(s, items, s.multi
+  const beamHelp = s.beams ? `${A.name}: ${beamLabel(s.beams)}. Клик — назначить луч (можно по той же цели). Enter — распределить остальные, Backspace — убрать последний, Esc — отмена.` : null;
+  await arm(s, items, beamHelp || (s.multi
     ? `${A.name}: до ${s.multi} целей — клик отметить/снять, Enter — применить, Backspace — снять последнюю (ПКМ / Esc — отмена)`
-    : "Выбор цели (Shift — несколько, ПКМ / Esc — отмена)", { x: c0.x + DPI * 2, y: c0.y });
-  if (s.multi) note(`${A.icon || "✨"} ${A.name}: отметь до ${s.multi} целей${s.range ? ` в пределах ${pk.range} фт` : ""} · Enter — применить раньше · Esc — отмена`);
+    : "Выбор цели (Shift — несколько, ПКМ / Esc — отмена)"), { x: c0.x + DPI * 2, y: c0.y });
+  if (beamHelp) note(beamHelp);
+  else if (s.multi) note(`${A.icon || "✨"} ${A.name}: отметь до ${s.multi} целей${s.range ? ` в пределах ${pk.range} фт` : ""} · Enter — применить раньше · Esc — отмена`);
 }

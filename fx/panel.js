@@ -3,6 +3,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { STATE, INIT, CH, PANEL, ALLOW, SEL, LOOP, normState, canEnd } from "./const.js";
 import { ABILITIES, ABIL, ELEMENTS, elOf, aimKind, radOf, slotOf, picksOf, targetsWord } from "./abilities.js";
+import { beamCount, beamLabel } from "./volley.js";
 import { untilText } from "./turns.js";
 import { addSlot, openBar, closeBar, loadBar } from "./barctl.js";
 
@@ -101,17 +102,27 @@ function pick(id) {
   $("uWho").dataset.def = u.who === "caster" ? "@c" : "@t";
   $("goSave").hidden = (!!A.area && !A.castSave) || !!A.self || (!A.save && !A.attack);   // область — только если есть своя анимация «спаслись»
   drawGoSel();
-  drawWho(true); drawEl(); drawRad(); drawSlot(); drawAtt();
+  drawBeams(); drawWho(true); drawEl(); drawRad(); drawSlot(); drawAtt();
   drawList();
 }
 // подписи кнопок применения (число целей зависит от ячейки)
 function drawGo() {
   const A = ABIL[cur]; if (!A) return;
   const n = A.pick ? picksOf(A, curSlot(A)) : 0;
-  const k = aimKind(A), pickT = A.pick ? ` — отметить до ${n} ${targetsWord(n)}` : k === "dir" ? " — выбрать цель/место" : " — выбрать цель";
+  const k = aimKind(A), pickT = A.volley ? ` — ${beamLabel(curBeams(A))}` : A.pick ? ` — отметить до ${n} ${targetsWord(n)}` : k === "dir" ? " — выбрать цель/место" : " — выбрать цель";
   $("go").textContent = k === "area" ? (A.area.count > 1 ? `🎯 Прицелиться — до ${A.area.count} точек удара` : A.save && A.castSave ? `🎯 Провал (${A.save}) — прицелиться` : "🎯 Прицелиться — клик по карте") : k === "self" ? "✨ Применить на себя" : A.attack ? "🎯 Попадание" + pickT : A.save ? `✨ Провал (${A.save})` + pickT : "✨ Применить" + pickT;
   $("goSave").textContent = k === "area" ? "🛡️ Все спаслись — прицелиться" : A.attack ? "💨 Промах" + pickT : "🛡️ Спасбросок пройден" + pickT;
 }
+const beamKey = id => "dndfx_beams_" + id;
+const curBeams = A => beamCount(A, $("beams").value);
+function drawBeams() {
+  const A = ABIL[cur]; $("beamRow").style.display = A.volley ? "" : "none";
+  if (A.volley) $("beams").value = beamCount(A, localStorage.getItem(beamKey(cur)));
+}
+$("beams").onchange = () => {
+  try { localStorage.setItem(beamKey(cur), curBeams(ABIL[cur])); } catch (e) {}
+  drawGo();
+};
 // уровень ячейки (Благословение: 1-я — 3 цели, каждая ячейка выше — +1 цель)
 const hasSlot = A => !!(A && A.pick && A.pick.upcast);
 function drawSlot() {
@@ -205,11 +216,11 @@ const curDur = A => A.aura ? { mode: $("uMode").value, who: $("uWho").value, n: 
 async function cast(saved = false, use) {
   const A = ABIL[cur]; if (!A) return;
   if (!canUse(A)) return toast("🔒 Мастер закрыл эту способность");
-  await OBR.broadcast.sendMessage(CH, { op: "cast", a: A.id, v: saved ? "save" : undefined, el: curEl(A), dur: curDur(A), rad: curRad(A), att: curAtt(A), slot: curSlot(A), use }, { destination: "LOCAL" });
+  await OBR.broadcast.sendMessage(CH, { op: "cast", a: A.id, v: saved ? "save" : undefined, el: curEl(A), dur: curDur(A), rad: curRad(A), att: curAtt(A), slot: curSlot(A), beams: curBeams(A), use }, { destination: "LOCAL" });
   const k = aimKind(A);
   if (use === "sel" || k === "self") return toast(`${A.icon || "✨"} ${A.name}`);
   const pn = A.pick ? picksOf(A, curSlot(A)) : 0;
-  toast(A.pick ? `🎯 Отметь до ${pn} ${targetsWord(pn)} кликом · Enter — применить · Esc — отмена` : k === "area" && A.area.count > 1 ? `🎯 Кликни до ${A.area.count} точек удара · Enter — запустить сразу · Backspace — убрать · Esc — отмена` : k === "area" ? "🎯 Наведи на карте и кликни · Esc — отмена" : `🎯 Кликни по ${k === "dir" ? "цели или месту" : "токену"} · Shift — несколько · Esc — отмена`);
+  toast(A.volley ? `🎯 ${beamLabel(curBeams(A))}: клик — назначить луч, Enter — распределить остальные по отмеченным целям` : A.pick ? `🎯 Отметь до ${pn} ${targetsWord(pn)} кликом · Enter — применить · Esc — отмена` : k === "area" && A.area.count > 1 ? `🎯 Кликни до ${A.area.count} точек удара · Enter — запустить сразу · Backspace — убрать · Esc — отмена` : k === "area" ? "🎯 Наведи на карте и кликни · Esc — отмена" : `🎯 Кликни по ${k === "dir" ? "цели или месту" : "токену"} · Shift — несколько · Esc — отмена`);
   if (!pinned) { try { await OBR.action.close(); } catch (e) {} }
 }
 $("go").onclick = () => cast(false);
@@ -217,7 +228,7 @@ $("goSave").onclick = () => cast(true);
 $("goSel").onclick = () => cast(false, "sel");
 $("fav").onclick = async () => {
   const A = ABIL[cur]; if (!A) return;
-  const added = await addSlot({ a: A.id, el: curEl(A), dur: curDur(A), rad: curRad(A), att: curAtt(A), slot: curSlot(A) });
+  const added = await addSlot({ a: A.id, el: curEl(A), dur: curDur(A), rad: curRad(A), att: curAtt(A), slot: curSlot(A), beams: curBeams(A) });
   toast(added ? `⭐ ${A.name} — в панели быстрого доступа` : `⭐ ${A.name}: настройки обновлены`);
 };
 $("barBtn").onclick = async () => { if (loadBar().open) await closeBar(); else await openBar(); };

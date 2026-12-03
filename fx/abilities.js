@@ -56,6 +56,8 @@ export function paint(A, el) {
 // No radial spokes or cross-shaped core; the coloured body still blooms.
 const SOFT_BURST = { sparks: 0, flash: 0 };
 
+import { occultSpells, paralyzingRay } from "./occult-spells.js";
+
 export const ABILITIES = [
   // ─── Арка 7 · Шариты ───
   {
@@ -425,6 +427,7 @@ export const ABILITIES = [
     ],
     until: { who: "caster", when: "s", n: 1 },
   },
+  ...occultSpells,
   {
     id: "chromatic-spear", name: "Стихийное копьё", icon: "🔱", group: "Заклинания",
     attack: true,
@@ -665,6 +668,7 @@ export const ABILITIES = [
     until: { who: "caster", when: "s", n: 1 },
   },
   // ── Ролен · Ключ Порога ──
+  paralyzingRay,
   {
     id: "rolen-resonance", name: "Резонанс", icon: "💠", group: "Ролен · Ключ Порога",
     self: true, auraOn: "caster", auraDelay: 450, until: { who: "caster", when: "e", n: 10 },

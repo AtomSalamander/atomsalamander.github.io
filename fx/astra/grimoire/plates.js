@@ -1,3 +1,4 @@
+import { occultBodies } from './occult.js';
 import { discharge, dischargeLib } from './discharge.js';
 import { dropLayers, dropLib } from './liquid.js';
 import { spearBodies } from './spear.js';
@@ -34,6 +35,7 @@ const texture={
  stone:'float2 p=q*3.5;float f=noiseF(floor(p)+seed);return .22+.45*f+.28*ridge(min(fract(p.x),fract(p.y)),.09);',
  prism:'float2 p=turn(q,t*.19);return .23+.73*abs(fract((abs(p.x)*.87+p.y*.5)*3.2)-.5)*2.;'};
 const bodies={
+ ...occultBodies,
  burst:`float g=.14+.82*(1.-exp(-4.4*p));float2 v=q/g;float f=grain(v,t);float edge=length(v)-(.66+.31*f);float veil=1.-smoothstep(-.1,.25,edge);
  float4 c=coat(dye,exp(-r*r/(.04+.65*p))*.58*(1.-p));c=atop(coat(mix(ink,mix(dye,lit,smoothstep(.42,.88,f)),sat(.22+f)),veil*(.89-.51*p)),c);
  float shell=ridge(edge,.045)*(.34+.58*f);c=atop(coat(lit,shell),c);float spokes=step(.5,knobs.x)*pow(.5+.5*cos(a*knobs.x+seed+.08*sin(3.*a)),18.);

@@ -3,7 +3,7 @@ import { plate } from './plates.js';
 const sat=x=>Math.min(1,Math.max(0,x)), smooth=x=>{x=sat(x);return x*x*(3-2*x);};
 const two=(x,y)=>({x,y}),three=(x,y,z)=>({x,y,z});
 const deg=Math.PI/180;
-const defs={acidSpray:[1,740],spearFrost:[1.1,840],spearAcid:[.95,870],forceCatch:[1.1,440],burst:[1,700],area:[3,1400],implode:[1.1,800],shock:[1.5,700],debris:[1.5,1100],smoke:[1,2200],sigil:[1,1800],spiral:[1.3,1300]};
+const defs={iris:[.7,1100],fetters:[.74,1120],mindSplit:[.74,1170],acidSpray:[1,740],spearFrost:[1.1,840],spearAcid:[.95,870],forceCatch:[1.1,440],burst:[1,700],area:[3,1400],implode:[1.1,800],shock:[1.5,700],debris:[1.5,1100],smoke:[1,2200],sigil:[1,1800],spiral:[1.3,1300]};
 // The effect rectangle and its center use world pixels. A standalone attached to a token is
 // moved by Owlbear; JS only animates uniforms, never overwrites the token-relative placement.
 export function brushes({buildEffect,spawn,dpi,anchor}){
@@ -17,7 +17,7 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  function emit(it,dur,delay,frame){spawn(delay,[it],{dur,f:(p,P)=>{const q=frame(p,p*dur/1000);P.set(it.id,q);}});}
  const phase=(p,t,f)=>({phase:three(p,t,sat(f))});
  const envelope=p=>smooth(p/.09)*smooth((1-p)/.31);
- function radial(kind,c,o,d){const D=dpi(),[rad,dur0]=defs[kind],R=(o.radius||rad)*D,nd=o.duration||dur0;
+ function radial(kind,c,o,d){const D=dpi(),[rad,dur0]=defs[kind],R=o.tokenSize?(c.r||D/2)*o.tokenSize:(o.radius||rad)*D,nd=o.duration||dur0;
   const n=Math.min(4,o.rings||2),gap=o.gap??.18,dur=kind==='shock'?nd*(1+gap*(n-1)):nd;
   let pad=1.37,b=[0,0,0],gain=o.opacity??1,center=c;
   switch(kind){case 'shock':b=[n,gap,(o.width||.05)*D/R];break;
@@ -38,7 +38,7 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  };
  function pathItem(kind,A,B,R,o,b,pad){const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||.001,axis=two(dx/L,dy/L);return item(kind,two((A.x+B.x)/2,(A.y+B.y)/2),R,Math.abs(dx)+2*pad,Math.abs(dy)+2*pad,o,b,axis);}
  for(const kind of ['beam','bolt'])cast[kind]=(A,B,o,d)=>{const D=dpi(),R=D*(o.width||(kind==='bolt'?.06:.12)),L=Math.hypot(B.x-A.x,B.y-A.y),amp=(o.jag??(kind==='beam'?.035:.32))*D/R,g=o.grow??(o.wave?.25:.08),dur=o.duration||(kind==='beam'?650:450);
-  const it=pathItem(o.wave?'tether':kind,A,B,R,o,[L/R,amp,g],R*((o.finish==='electric'?2.6:1)*amp+4));emit(it,dur,d,(p,t)=>phase(p,t,envelope(p)));return o.hitAt??(kind==='beam'?120:g*dur);
+  const it=pathItem(o.skin||(o.wave?'tether':kind),A,B,R,o,[L/R,amp,g],R*((o.finish==='electric'?2.6:1)*amp+4));emit(it,dur,d,(p,t)=>phase(p,t,envelope(p)));return o.hitAt??(kind==='beam'?120:g*dur);
  };
  cast.seam=(A,B,o,d)=>{
   const D=dpi(),R=(o.veinLen??.60)*D,L=Math.hypot(B.x-A.x,B.y-A.y),dur=o.duration||3200,grow=o.grow||320;
@@ -55,7 +55,7 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  function zoneItem(c,R,o){return item('domain',c,R,2.35*R,2.35*R,{...o,color:o.color||'#120c21',core:o.ripple||o.glow||'#9678c6',dark:o.color||'#070610'},[o.ripples?1:0,0,0]);}
  cast.gloom=(c,o,d)=>{const enter=o.grow||900,exit=o.fade||1500,dur=enter+(o.hold??5000)+exit;const it=zoneItem(c,(o.radius||3)*dpi(),o);emit(it,dur,d,(p,t)=>phase(.03+.97*smooth(p*dur/enter),t,smooth(p*dur/enter)*smooth((1-p)*dur/exit)*(o.opacity??1)));return 0;};
  function aura(p,c,tok,z){const D=dpi(),T=c.r||D/2;let kind=p.fx,R=T*(p.size||1.12),pos=c,b=[0,0,0],v=two(1,0),layer=p.layer,op=p.opacity??1,ratio=1.31;
-  switch(kind){case 'faithVeil':case 'forceTrace':break;
+  switch(kind){case 'fetters':case 'faithVeil':case 'forceTrace':break;
    case 'arcs':R=T*(p.radius||1.1);b=[Math.max(3,p.count||5),p.width||.03,p.rate||1];break;
    case 'plates':kind='mineral';R=T*((p.radius||.95)+.5*(p.width||.2));b=[p.count||8,T*(p.width||.2)/(2*R),(p.spin??4)*deg];ratio=1.56;break;
    case 'dome':b=[p.cells||3.4,p.fill??.13,0];break;
