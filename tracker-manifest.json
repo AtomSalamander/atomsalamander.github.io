@@ -1,10 +1,11 @@
 {
   "name": "Трекер инициативы (D&D)",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "manifest_version": 1,
   "description": "Трекер боя и инициативы",
   "author": "DM",
   "icon": "/tracker-icon.svg",
+  "background_url": "/tracker-bg.html",
   "action": {
     "title": "Инициатива",
     "icon": "/tracker-icon.svg",
