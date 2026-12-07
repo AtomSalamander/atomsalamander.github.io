@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "manifest_version": 1,
   "author": "DM",
-  "description": "Красивый анимированный свет в любой точке карты",
+  "description": "",
   "icon": "/light/icon.svg",
   "background_url": "/light/background.html",
   "action": {
