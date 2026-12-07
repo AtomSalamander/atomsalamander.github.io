@@ -1,9 +1,9 @@
 {
   "name": "Освещение",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manifest_version": 1,
   "author": "DM",
-  "description": "",
+  "description": "Анимированный свет в любой точке карты: огонь, свеча, лампа, магия, свой цвет. Работает с Dynamic Fog.",
   "icon": "/light/icon.svg",
   "background_url": "/light/background.html",
   "action": {
