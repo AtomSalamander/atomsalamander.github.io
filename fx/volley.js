@@ -18,12 +18,9 @@ export function drawVolley(brush, C, targets, A, n, o, dpi) {
     const along = o.miss ? .70*dpi : 0, across = o.miss ? side*(t.r + .77*dpi) : lane*t.r;
     const end = {x:t.x+ux*along-uy*across, y:t.y+uy*along+ux*across, r:t.r};
     const start = o.delay+i*A.volley.gap;
+    // 1.24: one bolt item (head, braided crackling tail, smoke) and one impact item per beam.
     const contact = start + brush.cast.beam(origin,end,o,start);
-    brush.cast.shock(end,{...o,radius:o.miss?.39:.81,rings:1,width:.047,duration:o.miss?300:470},contact);
-    if (!o.miss) {
-      brush.cast.debris(end,{...o,radius:.83,size:.065,count:9,height:.32,duration:550},contact);
-      brush.cast.burst(end,{...o,radius:.42,sparks:0,flash:.50,duration:290},contact);
-    }
+    brush.cast.eldritchImpact(end,{...o,radius:o.miss?.62:1,duration:o.miss?460:760,dir:{x:ux,y:uy},tokR:t.r},contact);
     hits[t.id] = contact;
   });
   return hits;

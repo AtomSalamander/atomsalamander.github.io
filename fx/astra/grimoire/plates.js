@@ -1,4 +1,5 @@
 import { occultBodies } from './occult.js';
+import { eldritchBodies } from './eldritch.js';
 import { discharge, dischargeLib } from './discharge.js';
 import { dropLayers, dropLib } from './liquid.js';
 import { spearBodies } from './spear.js';
@@ -18,6 +19,11 @@ float4 atop(float4 a,float4 b){return a+b*(1.-a.a);}
 float flare(float2 p){float2 v=abs(p);return exp(-length(p)*10.)+.81*exp(-v.x*4.-v.y*83.)+.61*exp(-v.y*5.-v.x*72.);}
 float salt(float2 p,float width){float2 i=floor(p);float2 v=fract(p)-(.2+.6*float2(hash(i+seed),hash(i+seed+12.)));return (1.-smoothstep(.0,width,length(v*float2(1.25,.73))))*smoothstep(.26,.8,hash(i+7.));}
 float engraving(float a,float n){return abs(fract(a*n/6.283185+.5)-.5)*2.;}
+float3 sat3(float3 c){return clamp(c,0.,1.);}
+float4 glow(float3 c,float k){k=max(k,0.);return float4(clamp(c,0.,1.)*k,min(k,1.)*.45);}
+// Light written with glow() may have rgb > a. Skia versions differ (old ones clip it to a), so the plate ends with
+// lumen(): alpha is raised to the brightest channel, a valid premultiplied colour that looks the same everywhere.
+float4 lumen(float4 c){c=clamp(c,0.,1.);return float4(c.rgb,max(c.a,max(c.r,max(c.g,c.b))));}
 `;
 // Distinct spatial signatures, also used inside moving breath and projectile materials.
 const texture={
@@ -36,6 +42,7 @@ const texture={
  prism:'float2 p=turn(q,t*.19);return .23+.73*abs(fract((abs(p.x)*.87+p.y*.5)*3.2)-.5)*2.;'};
 const bodies={
  ...occultBodies,
+ ...eldritchBodies,
  burst:`float g=.14+.82*(1.-exp(-4.4*p));float2 v=q/g;float f=grain(v,t);float edge=length(v)-(.66+.31*f);float veil=1.-smoothstep(-.1,.25,edge);
  float4 c=coat(dye,exp(-r*r/(.04+.65*p))*.58*(1.-p));c=atop(coat(mix(ink,mix(dye,lit,smoothstep(.42,.88,f)),sat(.22+f)),veil*(.89-.51*p)),c);
  float shell=ridge(edge,.045)*(.34+.58*f);c=atop(coat(lit,shell),c);float spokes=step(.5,knobs.x)*pow(.5+.5*cos(a*knobs.x+seed+.08*sin(3.*a)),18.);

@@ -1,17 +1,22 @@
-// Palettes stay separate: force is crimson, enchantment is rose/amethyst, psychic glass is icy blue.
+// Palettes stay separate: eldritch force is red (1.24.1), enchantment is rose/amethyst, psychic glass is icy blue.
+// To bring back the violet blast of 1.24.0: use ...violet below instead of ...eldritch in blast and charge,
+// the violet pigment in finish.js and acc=float3(.25,-.05,.05) in eldritch.js. The crimson of 1.23 is ...red.
 const red = {color:'#fc123c', core:'#fff0df', dark:'#47021b'};
+const eldritch = {color:'#ff1428', core:'#ffd6d0', dark:'#3d0309'};
+const violet = {color:'#9b40ff', core:'#ffd0f7', dark:'#1d0636'}; // eldritch blast of 1.24.0
 const bind = {color:'#ca39fa', core:'#ffb5ec', dark:'#340c59'};
 const gaze = {color:'#f045ba', core:'#f5bdff', dark:'#45126c'};
 const mind = {color:'#638cff', core:'#c1ffff', dark:'#18234f'};
-const blast = {fx:'volley', ...red, skin:'bloodRay', width:.15, duration:390, grow:.23, hitAt:90, delay:320};
-const charge = {fx:'implode', at:'caster', ...red, radius:.66, duration:360};
+// The bolt flies to the target in hitAt ms (grow = hitAt / duration), then its tail dissipates for the rest.
+const blast = {fx:'volley', ...eldritch, skin:'eldritchBolt', width:.20, jag:.055, duration:640, grow:.25, hitAt:160, delay:300};
+const charge = {fx:'eldritchCharge', at:'caster', ...eldritch, radius:.78, duration:440};
 const eye = {fx:'iris', at:'caster', ...gaze, tokenSize:1.20, duration:1100};
 const ray = {fx:'beam', ...gaze, skin:'gazeRay', delay:330, width:.095, grow:.22, duration:810, hitAt:178};
 const until = {who:'target', when:'e', n:10};
 
 export const occultSpells = [
   {id:'eldritch-blast', name:'Мистический заряд', icon:'☄️', group:'Заклинания',
-    desc:'Заговор колдуна · 1–4 багровых луча в одну или несколько целей.',
+    desc:'Заговор колдуна · 1–4 красных разряда в одну или несколько целей.',
     attack:true, aim:'tok', requiresCaster:true, volley:{max:4, gap:330, range:120},
     cast:[charge,blast], castSave:[charge,{...blast,miss:true}]},
   {id:'hold-person', name:'Паралич гуманоида', icon:'⛓️', group:'Заклинания',
