@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "manifest_version": 1,
   "author": "DM",
-  "description": "Красивый анимированный свет в любой точке карты: огонь, костёр, свеча, фонарь, лампа, магия, кристалл. Свой цвет. Совместим с Dynamic Fog — источник рассеивает туман без микро-токенов.",
+  "description": "Красивый анимированный свет в любой точке карты",
   "icon": "/light/icon.svg",
   "background_url": "/light/background.html",
   "action": {
