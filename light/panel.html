@@ -1,0 +1,119 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Освещение</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#14162e;--card:#1c1f3d;--line:#2d3160;--text:#ece9ff;--mute:#a7a3cc;--acc:#ffb45e;--gold:#f3d58a}
+body{margin:0;padding:12px 12px 16px;font:13px/1.4 system-ui,"Segoe UI",sans-serif;background:radial-gradient(120% 50% at 50% 0%,#2e2440 0%,var(--bg) 62%);color:var(--text);min-height:100vh}
+header{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+header img{width:24px;height:24px;filter:drop-shadow(0 0 7px #ffb45e99)}
+h1{flex:1;margin:0;font:700 17px/1.1 Georgia,"Times New Roman",serif;letter-spacing:.05em;color:var(--gold)}
+h2{display:flex;align-items:center;gap:8px;margin:14px 0 7px;font:700 11px system-ui;color:var(--mute);text-transform:uppercase;letter-spacing:.1em}
+h2:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#ffb45e55,transparent)}
+h2 .sp{flex:none;display:flex;gap:4px;order:3}
+button{padding:7px 10px;border:0;border-radius:9px;background:var(--acc);color:#2a1606;font:700 12.5px system-ui;cursor:pointer}
+button.alt{background:#2a2d52;color:var(--text);font-weight:600}
+button.sm{padding:4px 8px;font-size:11.5px}
+button.bad{background:#4a2233;color:#ffb3b3}
+button:disabled{opacity:.4;cursor:default}
+input,select{background:#0d0e20;color:var(--text);border:1px solid #ffffff26;border-radius:8px;padding:5px 7px;font:12.5px system-ui}
+select{width:100%}
+.hint{font-size:11px;color:#8783ad;margin:4px 2px}
+#pvBox{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#07080f;height:132px}
+#pv{display:block;width:100%;height:100%;cursor:zoom-in}
+#pvTag{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#ffffffa0;pointer-events:none;text-shadow:0 1px 2px #000}
+#modeBar{display:flex;align-items:center;gap:6px;margin:8px 0 2px}
+#modeBar b{flex:1;font-weight:700;color:var(--gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modeBar b small{color:var(--mute);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.pre{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px 5px;border-radius:10px;background:var(--card);border:1px solid var(--line);cursor:pointer;min-width:0}
+.pre:hover{border-color:#5a4f8f}
+.pre.on{border-color:var(--acc);background:#33263f;box-shadow:0 0 10px #ffb45e33 inset}
+.pre i{font-style:normal;font-size:19px;line-height:22px}
+.pre span{font-size:10.5px;color:var(--mute);text-align:center;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pre .x{position:absolute;top:1px;right:3px;font-size:11px;color:#7f7ba6;padding:0 2px}
+.pre .x:hover{color:#fff}
+.row{display:flex;align-items:center;gap:8px;margin:5px 0}
+.row>label{flex:none;width:96px;color:var(--mute);font-size:12px}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc)}
+.row output{flex:none;width:52px;text-align:right;font-variant-numeric:tabular-nums;color:var(--gold);font-size:12px}
+.row input[type=color]{flex:none;width:38px;height:28px;padding:2px;cursor:pointer}
+.sw{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+.sw button{width:19px;height:19px;padding:0;border-radius:50%;border:2px solid #0b0d1a;box-shadow:0 0 0 1px #ffffff22}
+.sw button.on{box-shadow:0 0 0 2px var(--gold)}
+.ck{display:flex;align-items:center;gap:7px;margin:6px 0;color:var(--text);cursor:pointer;font-size:12.5px}
+.ck input{margin:0;accent-color:var(--acc)}
+.box{border:1px solid var(--line);background:#181a35;border-radius:11px;padding:6px 9px;margin-top:8px}
+details summary{cursor:pointer;color:var(--mute);font-size:12px;padding:3px 0}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.acts button{flex:1 1 auto}
+#list .it{display:flex;align-items:center;gap:6px;padding:5px 7px;margin-bottom:4px;border-radius:9px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--c)}
+#list .it.sel{background:#2f2645;border-color:var(--acc)}
+#list .it.off{opacity:.55}
+#list .it b{flex:1;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .it small{color:var(--mute);font-size:11px;white-space:nowrap}
+#list .it button{background:none;color:var(--mute);padding:2px 5px;font-size:14px}
+#list .it button:hover{color:#fff}
+.empty{color:#7f7ba6;font-size:12px}
+.gm-only{display:none}body.gm .gm-only{display:block}
+#toast{position:fixed;left:12px;right:12px;bottom:12px;padding:8px 10px;border-radius:10px;background:#2a2d52;box-shadow:0 4px 16px #0008;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style></head><body>
+<header><img src="/light/icon.svg" alt=""><h1>Освещение</h1></header>
+
+<div class="gm-only" id="gm">
+  <div id="pvBox"><canvas id="pv" title="Клик — крупно / целиком"></canvas><div id="pvTag">крупно</div></div>
+  <div id="modeBar"><b id="modeT">Новый источник</b><button class="alt sm" id="unsel" hidden>Снять выделение</button></div>
+
+  <h2>Источник</h2>
+  <div class="grid" id="presets"></div>
+
+  <h2>Цвет и сила</h2>
+  <div class="row"><input type="color" id="color" title="Свой цвет"><div class="sw" id="sw"></div></div>
+  <div class="row"><label for="bright">Яркий свет</label><input type="range" id="bright" min="0" max="120" step="5"><output id="brightO"></output></div>
+  <div class="row"><label for="dim">Тусклый свет</label><input type="range" id="dim" min="5" max="240" step="5"><output id="dimO"></output></div>
+  <div class="row"><label for="power">Яркость</label><input type="range" id="power" min="0" max="2" step=".05"><output id="powerO"></output></div>
+  <div class="row"><label for="flicker">Мерцание</label><input type="range" id="flicker" min="0" max="1" step=".05"><output id="flickerO"></output></div>
+  <div class="row"><label for="speed">Скорость</label><input type="range" id="speed" min=".1" max="3" step=".05"><output id="speedO"></output></div>
+  <div class="row"><label for="core">Размер пламени</label><input type="range" id="core" min=".05" max="1.5" step=".01"><output id="coreO"></output></div>
+  <label class="ck"><input type="checkbox" id="showCore">Показывать само пламя / источник (выключи, если факел уже нарисован на карте)</label>
+
+  <details class="box"><summary>Вид: слой, смешивание, название</summary>
+    <div class="row"><label for="kind">Анимация</label><select id="kind"></select></div>
+    <div class="row"><label for="layer">Слой</label><select id="layer"></select></div>
+    <div class="row"><label for="blend">Смешивание</label><select id="blend"></select></div>
+    <div class="row"><label for="name">Название</label><input id="name" maxlength="40" style="flex:1;min-width:0"></div>
+  </details>
+
+  <div class="box">
+    <label class="ck"><input type="checkbox" id="fogOn"><b>Рассеивать туман</b>&nbsp;(Dynamic Fog)</label>
+    <div class="row"><select id="fogType"></select></div>
+    <div class="row"><label for="falloff">Мягкость края</label><input type="range" id="falloff" min="0" max="3" step=".1"><output id="falloffO"></output></div>
+    <label class="ck"><input type="checkbox" id="soft">Мягкие тени (красивее, но дороже для тумана)</label>
+    <div class="hint">Радиус тумана = «Тусклый свет». Стены Dynamic Fog отбрасывают тени как обычно.</div>
+  </div>
+
+  <div class="acts" id="newActs">
+    <button id="place">📍 Ставить на карту</button>
+    <button class="alt" id="attach" title="Прикрепить к выделенным токенам — свет поедет вместе с ними">🧲 На выделенный токен</button>
+    <button class="alt sm" id="save" title="Сохранить текущие настройки как свой пресет">★ В мои пресеты</button>
+  </div>
+  <div class="acts" id="editActs" hidden>
+    <button id="toggle">💡 Выключить</button>
+    <button class="alt" id="lock">🔓 Разрешить перетаскивание</button>
+    <button class="alt sm" id="toDraft" title="Взять эти настройки для новых источников">⧉ Как образец</button>
+    <button class="bad sm" id="del">🗑 Удалить</button>
+  </div>
+  <div class="hint" id="placeHint">«Ставить на карту» включает инструмент <b>Освещение</b>: клик — новый источник, перетаскивание — сдвинуть, Ctrl+клик — по центру клетки. Клик по источнику — выделить и настроить.</div>
+
+  <h2>На сцене <span class="sp"><button class="alt sm" id="allOn">Все вкл</button><button class="alt sm" id="allOff">Все выкл</button></span></h2>
+  <div id="list"><div class="empty">Пока нет источников.</div></div>
+</div>
+
+<h2>Мой компьютер</h2>
+<div class="row"><select id="quality"></select></div>
+<label class="ck gm-only" id="marksRow"><input type="checkbox" id="marks">Показывать мне маркеры источников (только мастеру)</label>
+<div class="hint">Качество влияет только на этот компьютер. На слабом ПК выбери «Экономная» или «Без анимации».</div>
+
+<div id="toast"></div>
+<script type="module" src="./panel.js"></script>
+</body></html>
