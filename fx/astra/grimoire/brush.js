@@ -122,5 +122,5 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
    for(const q of polys)P.set(q.it.id,{x:c.x,y:c.y,r:rot,fo:q.fo*alpha,so:q.so*alpha});
   }});return dur;
  }
- return {cast,item,phase,emit,zoneItem,aura,flight,pathItem,mirrors};
+ return {cast,item,phase,emit,position,zoneItem,aura,flight,pathItem,mirrors};
 }

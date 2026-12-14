@@ -6,6 +6,7 @@
 //  • у мастера — следит за трекером инициативы и снимает эффекты, когда наступает нужный ход.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { NS, STATE, INIT, CH, ALLOW, SEL, LOOP, normState, canEnd } from "./const.js";
+import { original } from "./astra/trials.js";
 import { addEffects, breakMirror } from "./bard.js";
 import { beamCount } from "./volley.js";
 import { ABIL, paint, aimKind, radOf, sized, upcasted } from "./abilities.js";
@@ -124,7 +125,7 @@ async function onPlay(m) {
   let hits = {};
   const A = ABIL[m.a] ? sized(paint(ABIL[m.a], m.el), m.rad) : null;
   if (ready && A) { try {
-    hits = await play(m.v === "save" && A.castSave ? { ...A, cast: A.castSave } : A, m.c, m.t || [], { beams: beamCount(A,m.beams), pt: m.pt, pts: Array.isArray(m.pts) ? m.pts.slice(0, 8) : undefined, asTarget: !!m.pa });
+    hits = await play(m.v === "save" && A.castSave ? { ...A, cast: A.castSave } : A, m.c, m.t || [], { classic:m.classic===true, beams: beamCount(A,m.beams), pt: m.pt, pts: Array.isArray(m.pts) ? m.pts.slice(0, 8) : undefined, asTarget: !!m.pa });
   } catch (e) { console.warn("[fx] play", e); } }
   for (const [tid, eid] of Object.entries(m.e || {})) hold.set(eid, Date.now() + (hits[tid] || 0) + ((A && A.auraDelay) || 0) + 150);
   if (m.z) hold.set(m.z, Date.now() + ((A && A.zoneDelay) || 0));
@@ -268,7 +269,7 @@ async function onCast(m) {
       const on = A.attachable && tok && tok.id ? tok : null;
       list.push({ id: z, a: A.id, tok: on ? on.id : null, pt: { x: pt.x, y: pt.y }, rr: rad || A.area.radius, tn: on ? on.name : "точка", w: null, m: "x", n: 1, k: 0 });
     }
-    const msg = { op: "play", a: A.id, beams, v: m.v, c: c ? c.id : null, t: targets.map(t => t.id), pt: pt || undefined, pts: pts && pts.length ? pts : undefined, pa: asPoint ? 1 : undefined, el: m.el, e, rad: rad || undefined, z };
+    const msg = { op: "play", a: A.id, classic:original(A.id), beams, v: m.v, c: c ? c.id : null, t: targets.map(t => t.id), pt: pt || undefined, pts: pts && pts.length ? pts : undefined, pa: asPoint ? 1 : undefined, el: m.el, e, rad: rad || undefined, z };
     if (!marksOnly) await OBR.broadcast.sendMessage(CH, msg, { destination: "REMOTE" });
     const played = marksOnly ? Promise.resolve({}) : onPlay(msg);
     if (A.teleport && pt && c && !save) {

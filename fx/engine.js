@@ -4,6 +4,7 @@ import OBR, { buildEffect, buildCurve, buildImage } from "https://esm.sh/@owlbea
 import { drawVolley, beamCount } from "./volley.js";
 import { GLYPHS } from "./glyphs.js";
 
+import { playTrial } from "./astra/trials.js";
 import { makeAstra } from "./astra/player.js";
 import { brushes } from "./astra/grimoire/brush.js";
 import { finish } from "./astra/grimoire/finish.js";
@@ -469,6 +470,11 @@ export async function play(A, cId, tIds = [], opt = {}) {
   if(stamp!==epoch)return hits;
   if(A.id!=="meteor-swarm-astra")await calibrate();
   if(stamp!==epoch)return hits;
+  if (!opt.classic && C && (A.id==="fireball" || A.id==="lightning-bolt")) {
+    const scale=A.id==="fireball" ? await OBR.scene.grid.getScale().catch(()=>null) : null;
+    if(stamp!==epoch)return hits;
+    return playTrial(brush,A,C,T,pointOf(),DPI,Math.max(.01,Number(scale?.parsed?.multiplier)||5));
+  }
   for (const step of A.cast || []) {
     const st={...step,finish:step.finish??finish(A.id,A.visualElement)};
     if (st.fx === "bardRose") {
@@ -482,7 +488,7 @@ export async function play(A, cId, tIds = [], opt = {}) {
     }
     if (st.fx === "astra-solar-rift") {
       const points = Array.isArray(opt.pts) && opt.pts.length ? opt.pts : [pointOf()];
-      Object.assign(hits, await astra.run(points, T, DPI, A.area?.radius || 40, st, astraEpoch));
+      Object.assign(hits, await astra.run(points, T, DPI, A.area?.radius || 40, {...st,eclipse:!opt.classic,buildImage}, astraEpoch));
       continue;
     }
     const fn = FX[st.fx]; if (!fn) { console.warn("[fx] неизвестный эффект", st.fx); continue; }

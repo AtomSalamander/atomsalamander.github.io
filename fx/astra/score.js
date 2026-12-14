@@ -10,7 +10,7 @@ export const LENGTH=HITS[3]+5.1;
 export const valid=p=>p && Number.isFinite(p.x)&&Number.isFinite(p.y);
 const rect=(x,y,w,h)=>({x,y,w,h});
 
-export function score(input,R,view){
+export function score(input,R,view,modern=false){
  const pts=input.filter(valid).slice(0,4).map(p=>pt(p.x,p.y));if(!pts.length)return null;
  const original=pts.length; // Old single-point broadcasts: deterministic across viewers.
  while(pts.length<4){const i=pts.length,b=pts[(i-original)%original],a=i*2.39996;pts.push(pt(b.x+R*1.15*Math.cos(a),b.y+R*1.15*Math.sin(a)));}
@@ -19,9 +19,9 @@ export function score(input,R,view){
  const order=[0,1,2,3].sort((a,b)=>pts[a].x-pts[b].x||a-b);
  const tracks=pts.map((dst,i)=>{
   const lane=order.indexOf(i),u=(lane-1.5)*.19;const seed=[2.7,9.8,15.3,23.1][i];
-  const start=pt(cx+gw*u,cy-gw*.074*u),r=S*[.036,.041,.033,.044][i];
+  const start=pt(cx+gw*u,cy-gw*.074*u),r=S*[.036,.041,.033,.044][i]*(modern?1.32:1);
   const emerge=.82+.24*i,release=HITS[i]-[1.26,1.1,1.42,1.5][i];
-  const hover=pt(start.x+(lane-1.5)*r*.46,start.y+r*(3.28+.31*(i%2)));
+  const hover=pt(start.x+(lane-1.5)*r*.46,start.y+r*((modern?2.66:3.28)+.31*(i%2)));
   const vertical=dst.y-hover.y;const ctrl=pt(hover.x+(dst.x-hover.x)*.18+S*[-.09,.07,-.13,.09][i],Math.min(hover.y+vertical*.26-.085*S,dst.y-.25*S));
   function path(t){
    if(t>=HITS[i])return dst;
@@ -45,7 +45,17 @@ export function score(input,R,view){
   const tr=tracks[s.i],{seed,hit,dst}=tr,dt=t-hit;
   if(s.kind==='impact'){
    if(dt< -2.2||dt>5.05)return null;
-   const b=tr.blast; const d=dt<0?b*1.63:Math.max(dt<1.58?R*Math.min(1.19,1.25-Math.exp(-3.15*dt)):0,b*(dt<2.05?4.12:2.85));
+   const b=tr.blast;
+   if(modern){
+    // Dimensions shrink continuously after the last ejecta. Keep the extra
+    // headroom above the crater for drifting smoke and the full rules radius.
+    const shock=dt<0||dt>=1.6?0:R*Math.min(1.16,1.22-Math.exp(-3.9*dt));
+    const side=dt<0?1.34*b:Math.max(shock,b*(2.62-.91*ease((dt-1.6)/1.44)));
+    const up=dt<0?side:Math.max(side,b*(2.6+.34*ease((dt-1.7)/1.4)));
+    const down=dt<0?side:Math.max(shock,b*(2.12-.87*ease((dt-1.4)/1.4)));
+    return {box:rect(dst.x-side,dst.y-up,2*side,up+down),u:{origin:pt(side,up),unit:b,radius:R,age:dt,seed,form:s.i}};
+   }
+   const d=dt<0?b*1.63:Math.max(dt<1.58?R*Math.min(1.19,1.25-Math.exp(-3.15*dt)):0,b*(dt<2.05?4.12:2.85));
    return {box:rect(dst.x-d,dst.y-d,2*d,2*d),u:{origin:pt(d,d),unit:b,radius:R,age:dt,seed,form:s.i}};
   }
   if(t<=tr.emerge||dt>.91)return null;
@@ -54,8 +64,8 @@ export function score(input,R,view){
   const dir=sub(tr.path(Math.min(hit,t+.012)),tr.path(Math.min(hit,t)-.045));
   const k=ease((t-tr.release)/.45);dir.x=k*dir.x+(1-k)*unit*.028;dir.y=k*dir.y+(1-k)*unit*.17;
   const speed=Math.hypot(dir.x,dir.y)||1,axis=pt(dir.x/speed,dir.y/speed);
-  function wakePos(f){const q=tr.path(Math.min(hit,t-f*span));const residual=(1-k)*unit*2.1*f;return pt(q.x-residual*axis.x,q.y-residual*axis.y);}
-  const old=wakePos(1),mid=wakePos(.5),pad=unit*4.6;
+  function wakePos(f){const q=tr.path(Math.min(hit,t-f*span));const residual=modern?unit*f*(3.46-1.6*k): (1-k)*unit*2.1*f;return pt(q.x-residual*axis.x,q.y-residual*axis.y);}
+  const old=wakePos(1),mid=wakePos(.5),pad=unit*(modern?3.58:4.6);
   const left=Math.min(head.x,old.x,mid.x)-pad,top=Math.min(head.y,old.y,mid.y)-pad;
   const box=rect(left,top,Math.max(head.x,old.x,mid.x)+pad-left,Math.max(head.y,old.y,mid.y)+pad-top);
   const local=p=>pt(p.x-left,p.y-top);

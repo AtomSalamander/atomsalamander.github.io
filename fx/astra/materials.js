@@ -1,6 +1,6 @@
 // Астра · солнечный шов. All colors returned by these SkSL materials are premultiplied.
 // Small analytic impostors rather than a full-screen volume march. No textures to download.
-const common = `
+export const common = `
 uniform float2 size;
 uniform float age;
 uniform float seed;

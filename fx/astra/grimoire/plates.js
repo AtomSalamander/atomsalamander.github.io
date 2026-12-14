@@ -1,3 +1,4 @@
+import {tempestBodies,tempestLib} from './tempest.js';
 import { bardBodies, bardLib } from './bard.js';
 import { occultBodies } from './occult.js';
 import { eldritchBodies } from './eldritch.js';
@@ -116,7 +117,7 @@ export function plate(kind,school='prism'){
  // An accent is composited over the ordinary plate. Only particle-only plates have no base.
  const particles=kind==='spearAcid'||kind==='acidSpray'||(school==='acid'&&kind==='drift');
  const accent=(particles||school==='acid')&&dropLayers[kind];
- const body=particles?null:bardBodies[kind]||spearBodies[kind]||wardBodies[kind]||(seam&&kind==='fault'?thresholdFault:electric?discharge[kind]:base==='area'&&school==='fire'?fireArea:bodies[base]);if(!body&&!accent)throw Error('Unknown Astra plate: '+kind);
+ const body=particles?null:tempestBodies[kind]||bardBodies[kind]||spearBodies[kind]||wardBodies[kind]||(seam&&kind==='fault'?thresholdFault:electric?discharge[kind]:base==='area'&&school==='fire'?fireArea:bodies[base]);if(!body&&!accent)throw Error('Unknown Astra plate: '+kind);
  const type=accent?'acid':electric?school:body.includes('grain(')?school:'flat';const key=kind+':'+type;
  if(!cache.has(key)){
   const wob=kind==='bolt'?'(.79*channel(u*18.+seed,t*6.)+.21*channel(u*41.+seed,t*8.))':kind==='tether'?'sin(13.*u-5.*t)':'(.16*sin(8.*u-3.*t))';
@@ -124,6 +125,6 @@ export function plate(kind,school='prism'){
   const baseCall='paint(q,phase.x,phase.y)',dropCall='drops(q,phase.x,phase.y)';
   const result=!accent?baseCall:particles?dropCall:'atop('+dropCall+','+baseCall+')';
   const bardHeader=(kind==='bardMirrors'?'uniform shader scene;uniform float3x3 modelView;':'')+(bardBodies[kind]?bardLib:'');
-  cache.set(key,lib+bardHeader+(electric?dischargeLib(seam):'')+'\nfloat grain(float2 q,float t){'+(texture[type]||texture.prism)+'}\n'+paint+(accent?dropLib+'float4 drops(float2 q,float p,float t){'+accent+'}':'')+'\nhalf4 main(float2 coord){float2 q=(coord-size*.5)/unit;return half4('+result+'*clamp(phase.z,0.,1.));}');
+  cache.set(key,lib+bardHeader+(tempestBodies[kind]?tempestLib:'')+(electric?dischargeLib(seam):'')+'\nfloat grain(float2 q,float t){'+(texture[type]||texture.prism)+'}\n'+paint+(accent?dropLib+'float4 drops(float2 q,float p,float t){'+accent+'}':'')+'\nhalf4 main(float2 coord){float2 q=(coord-size*.5)/unit;return half4('+result+'*clamp(phase.z,0.,1.));}');
  }return cache.get(key);
 }

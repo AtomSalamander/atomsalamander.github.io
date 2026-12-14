@@ -1,7 +1,9 @@
 import { score, valid } from './score.js';
+import { eclipse } from './eclipse.js';
 import { materials } from './materials.js';
 
-// One owner of at most ten local items. No shared items, texture URLs, intervals or listeners.
+// Legacy: 10 local effects. Eclipse: same effects + four sprites, one shared texture.
+// One-cell image with its pivot at the exact centre. No shared scene items.
 // Backpressure: never queue a second update while the previous SDK call is in flight.
 export function makeAstra(obr,buildEffect,clock=performance,timeout=setTimeout,untimer=clearTimeout){
  let generation=0,current=null;
@@ -24,8 +26,9 @@ export function makeAstra(obr,buildEffect,clock=performance,timeout=setTimeout,u
    const [a,b]=await Promise.all([vp.inverseTransformPoint({x:0,y:0}),vp.inverseTransformPoint({x:w,y:h})]);
    if(job.dead)return {};
    const R=dpi*feet/Math.max(.01,Number(scale?.parsed?.multiplier)||5);
-   const sc=score(points,R,{x:a.x,y:a.y,w:Math.max(1,b.x-a.x),h:Math.max(1,b.y-a.y)});
-   const quality=options.quality??1, mat=materials(quality), z=Date.now();
+   const modern=!!options.eclipse;
+   const sc=score(points,R,{x:a.x,y:a.y,w:Math.max(1,b.x-a.x),h:Math.max(1,b.y-a.y)},modern);
+   const quality=options.quality??1, mat=modern?eclipse:materials(quality), z=Date.now();
    const rows=sc.slots.map((s,i)=>{
     // Initialize all declared uniforms even for tracks which are not visible yet.
     const init=sc.sample(s,s.kind==='comet'?sc.tracks[s.i].emerge+.001:s.kind==='impact'?sc.tracks[s.i].hit:0);
@@ -37,8 +40,28 @@ export function makeAstra(obr,buildEffect,clock=performance,timeout=setTimeout,u
     it.disableAutoZIndex=true;
     return {s,it,uniformList};
    });
+   if(modern && options.buildImage){
+    const src={url:new URL('./assets/basalt.png',import.meta.url).href,width:384,height:384,mime:'image/png'};
+    for(const [i,tr] of sc.tracks.entries()){
+     const it=options.buildImage(src,{dpi:384,offset:{x:192,y:192}})
+      .name('Астра · Базальт').layer('ATTACHMENT').visible(false).locked(true)
+      .disableHit(true).zIndex(z+10+i).build();
+     it.disableAutoZIndex=true;
+     rows.push({it,rock:true,i,tr});
+    }
+   }
    job.ids=rows.map(r=>r.it.id);
-   try{await obr.scene.local.addItems(rows.map(r=>r.it));}catch(e){await remove(job.ids);throw e;}
+   try{await obr.scene.local.addItems(rows.map(r=>r.it));}
+   catch(e){
+    await remove(job.ids);
+    if(job.dead)return {};
+    if(!rows.some(r=>r.rock))throw e;
+    // Some hosts reject an entire mixed image/effect batch. Keep the shader cores.
+    rows.splice(sc.slots.length);
+    job.ids=rows.map(r=>r.it.id);
+    try{await obr.scene.local.addItems(rows.map(r=>r.it));}
+    catch(retryError){await remove(job.ids);throw retryError;}
+   }
    job.added=true;
    if(job.dead){await remove(job.ids);return {};}
    // Calibrate the standalone anchor from native bounds once, not on every frame.
@@ -53,7 +76,23 @@ export function makeAstra(obr,buildEffect,clock=performance,timeout=setTimeout,u
     if(job.dead)return;const start=clock.now(),t=(start-t0-wait)/1000;
     if(t>=sc.duration){cancel(job);return;}
     const active=[],patch=new Map();
-    for(const r of rows){const frame=sc.sample(r.s,t);if(!frame&&!r.it.visible)continue;
+    const cores=[];
+    for(const r of rows){
+     if(r.rock){
+      const f=cores[r.i],visible=!!f&&f.u.body>.015;
+      if(!visible&&!r.it.visible)continue;
+      const patchRock={visible};
+      if(visible){
+       const scale=2.27*f.u.unit/dpi*Math.sqrt(f.u.body);
+       patchRock.position={x:f.box.x+f.u.head.x,y:f.box.y+f.u.head.y};
+       patchRock.scale={x:scale,y:scale};
+       patchRock.rotation=r.i*137.5+(t-r.tr.emerge)*(r.i%2?-1:1)*(29+7*r.i);
+      }
+      active.push(r.it);patch.set(r.it.id,patchRock);continue;
+     }
+     const frame=sc.sample(r.s,t);
+     if(r.s.kind==='comet')cores[r.s.i]=frame;
+     if(!frame&&!r.it.visible)continue;
      const q=frame?{visible:true,uniforms:r.uniformList(frame.u)}:{visible:false};
      if(frame?.box){const b=frame.box;q.position={x:b.x+ax*b.w,y:b.y+ay*b.h};q.width=b.w;q.height=b.h;}
      active.push(r.it);patch.set(r.it.id,q);

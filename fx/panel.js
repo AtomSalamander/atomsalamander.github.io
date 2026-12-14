@@ -3,6 +3,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { STATE, INIT, CH, PANEL, ALLOW, SEL, LOOP, normState, canEnd } from "./const.js";
 import { ABILITIES, ABIL, ELEMENTS, elOf, aimKind, radOf, slotOf, picksOf, targetsWord } from "./abilities.js";
+import { trials, original, choose } from "./astra/trials.js";
 import { beamCount, beamLabel } from "./volley.js";
 import { untilText } from "./turns.js";
 import { addSlot, openBar, closeBar, loadBar } from "./barctl.js";
@@ -90,11 +91,17 @@ function drawRole() {
   drawList();
 }
 
+$("trial").onchange=()=>{
+  try { choose(cur,$("trial").value==="classic"); }
+  catch { toast("Не удалось сохранить выбор анимации"); }
+};
 function pick(id) {
   cur = id; try { localStorage.setItem(AK, id); } catch (e) {}
   const A = ABIL[id];
   $("opts").hidden = !A;
   if (!A) return drawList();
+  $("trialRow").style.display=trials.includes(id)?"":"none";
+  $("trial").value=original(id)?"classic":"new";
   const u = A.until || { who: "target", when: "x" };
   const n = u.n ?? 1;
   $("uMode").value = u.when === "x" ? "x" : u.when === "e" && n === 0 ? "e0" : n === 1 ? u.when + "1" : u.when + "N";
