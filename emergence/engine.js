@@ -64,12 +64,13 @@ async function tick() {
   if (anims.size) setTimeout(tick, Math.max(4, 33 - (now() - t))); else running = false;
 }
 function apply(d, q) {
+  if(q.show!=null)d.visible=q.show;
   if (q.x != null) d.position = { x: q.x, y: q.y };
   if (q.pts) d.points = q.pts.map(p => ({ x: p.x, y: p.y }));
   if (q.s != null) d.scale = { x: q.s, y: q.s };
   if (q.sx != null) d.scale = { x: q.sx, y: q.sy ?? q.sx };
   if (q.r != null) d.rotation = q.r;
-  if (q.phase) d.uniforms = d.uniforms.map(u => u.name === 'phase' ? {name:u.name,value:q.phase} : q.focus && u.name==='focus' ? {name:u.name,value:q.focus} : q.box && u.name==='unit' ? {name:u.name,value:q.box[2]} : u);
+  if (q.phase) d.uniforms = d.uniforms.map(u => q.opt && u.name==='opt' ? {name:u.name,value:q.opt} : q.axis && u.name==='axis' ? {name:u.name,value:q.axis} : u.name === 'phase' ? {name:u.name,value:q.phase} : q.focus && u.name==='focus' ? {name:u.name,value:q.focus} : q.box && u.name==='unit' ? {name:u.name,value:q.box[2]} : u);
   if (q.box) { d.width=q.box[0]; d.height=q.box[1]; }
   const st = d.style;
   if (st) {
@@ -88,9 +89,16 @@ export function spawn(delay, items, anim) {
   if (anim.loop) { anim.appear = anim.appear || 600; anim.fade = anim.fade || 600; anim.v = 0; anim.k = 1; }
   setTimeout(async () => {
     if (anim.dead || stamp !== generation) return;
-    try { await OBR.scene.local.addItems(items); } catch (e) { console.warn("[emergence] addItems", e); return; }
+    try { await OBR.scene.local.addItems(items); }
+    catch (e) {
+      if(anim.reject){
+        try { await OBR.scene.local.deleteItems(anim.ids); } catch {}
+        if(!anim.dead && stamp === generation)anim.reject();
+      }else console.warn("[emergence] addItems", e);
+      return;
+    }
     if (anim.dead || stamp !== generation) { try { await OBR.scene.local.deleteItems(anim.ids); } catch (e) {} return; }
-    anim.t0 = now(); anims.add(anim); kick();
+    anim.t0 = now(); anims.add(anim); kick(); anim.added?.();
   }, Math.max(0, delay || 0));
   return anim;
 }
@@ -213,15 +221,28 @@ export async function moveToken(id, to, ms = 450, steps = 10) {
 export async function teleportToken(id, to) { return moveToken(id, to, 0, 1); }
 export async function setVisible(id, vis) { try { await OBR.scene.items.updateItems([id], ds => { for (const d of ds) d.visible = vis; }); } catch (e) {} }
 // Стягивание токена в точку и скрытие (стирание): масштаб возвращается, токен остаётся скрытым
-export async function shrinkHide(id, ms = 700, steps = 10) {
+export async function shrinkHide(id, ms = 640, stillHere = () => true, active = () => true) {
+  // Keep the final beat tied to the animation clock even if scene RPCs take time.
+  const start=now(),[item]=await OBR.scene.items.getItems([id]);
+  if(!item||item.visible===false||!stillHere()||!active())return;
+  const scale={...item.scale};
+  let changed=false,finished=false;
   try {
-    const it = (await OBR.scene.items.getItems([id]))[0]; if (!it) return;
-    const s0 = { ...it.scale };
-    for (let i = 1; i <= steps; i++) {
-      const k = 1 - in2(i / steps) * .96;
-      await OBR.scene.items.updateItems([id], ds => { for (const d of ds) d.scale = { x: s0.x * k, y: s0.y * k }; });
-      await wait(ms / steps);
+    for(let i=1;i<=10&&stillHere()&&active();i++){
+      const left=ms-(now()-start);
+      if(left<=0)break;
+      const k=1-in2(Math.min(1,Math.max(i/10,1-left/ms)))*.96;
+      changed=true;
+      await OBR.scene.items.updateItems([id],ds=>{for(const d of ds)d.scale={x:scale.x*k,y:scale.y*k};});
+      const delay=start+ms*i/10-now();
+      if(delay>0)await wait(delay);
     }
-    await OBR.scene.items.updateItems([id], ds => { for (const d of ds) { d.visible = false; d.scale = s0; } });
-  } catch (e) { console.warn("[emergence] shrink", e); }
+    if(!stillHere()||!active())return;
+    await OBR.scene.items.updateItems([id],ds=>{for(const d of ds){d.visible=false;d.scale=scale;}});
+    finished=true;
+  } finally {
+    if(changed&&!finished&&stillHere()){
+      await OBR.scene.items.updateItems([id],ds=>{for(const d of ds)d.scale=scale;});
+    }
+  }
 }

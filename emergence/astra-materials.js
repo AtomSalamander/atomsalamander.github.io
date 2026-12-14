@@ -1,3 +1,6 @@
+import {sigils} from './sigils.js';
+import {heavens} from './heavens.js';
+import {fracture} from './fissure.js';
 import {loom} from './loom.js';
 // Bounded native Owlbear SkSL. Coordinates are in design radii, not screen pixels.
 const lib=`uniform float2 size;uniform float unit;uniform float2 axis;uniform float3 phase;uniform float3 dye;uniform float3 opt;uniform float seed;
@@ -13,7 +16,7 @@ float4 coat(float3 c,float a){a=sat(a);return float4(clamp(c,0.,1.)*a,a);}float4
 float glint(float2 v){v=abs(v);return exp(-length(v)*9.)+.62*exp(-v.x*3.8-v.y*63.)+.41*exp(-v.y*5.-v.x*61.);}
 const float3 ice=float3(.78,.97,1.);
 `;
-const bodies={...loom,
+const bodies={...heavens,...sigils,...loom,...fracture,
  flash:`float g=.17+.82*(1.-pow(1.-p,2.4));float fade=pow(1.-p,1.55);float h=exp(-sq(r/g)*2.1)*fade;
  return over(coat(mix(dye,float3(1.),.73),glint(q/(g+.12))*fade),coat(dye,.70*h));`,
  shock:`float edge=.055+.945*(1.-pow(1.-p,2.7));float d=r-edge;float s=.35+.65*pow(.5+.5*cos(a*3.+seed-t*3.),2.);float w=max(.009,opt.x);
@@ -75,7 +78,10 @@ const bodies={...loom,
  wall:`float x=dot(q,axis)+.5*opt.x,y=dot(q,float2(-axis.y,axis.x));float u=x/max(.001,opt.x);float g=1.-sq(1.-sat(t/1.2));float lo=opt.y*(1.-g),hi=opt.y+(1.-opt.y)*g;
  if(u<lo-.006||u>hi+.006||abs(y)>.46)return float4(0);float edge=1.-smoothstep(.27,.44,abs(y));float h=hex(float2(x*3.3,y*3.8));float sweep=exp(-sq((fract(x*.21-t*.37+.5)-.5)/.12));
  float line=ridge(h,.040)*(.42+.57*sweep);float rim=ridge(abs(y)-.28,.021)*(.64+.35*sweep);float ends=ridge(min(abs(u-lo),abs(u-hi))*opt.x,.065);
- return over(coat(ice,edge*(line+ends*.86)),coat(dye,edge*(.17+.2*sweep+rim+.35*ridge(h,.11))));`,
+ float j=floor(t*6.)+seed,slit=y-.067*zig(x*4.6,j)-.024*zig(x*11.,j);
+ float seam=ridge(slit,.012)*(.51+.47*sweep)+ridge(slit,.058)*.26;
+ float rivet=ridge(fract(x*.83)-.5,.04)*ridge(abs(y)-.27,.086);
+ return over(coat(ice,edge*(line+ends*.86+seam+rivet)),coat(dye,edge*(.17+.2*sweep+rim+.35*ridge(h,.11))));`,
  bolt:`float x=dot(q,axis)+opt.x*.5,y=dot(q,float2(-axis.y,axis.x));float u=x/max(.001,opt.x);if(u<0.||u>1.)return float4(0);
  float n=clamp(opt.x*3.,5.,32.);float k=floor(t*4.6)+seed;float env=sin(3.141593*u);float bend=opt.y*(zig(u*n,k)*.71+zig(u*n*2.6,k+9.)*.29)*env;
  float dz=y-bend;float cell=floor(min(u,.999)*5.);float root=(cell+.12)/5.;float v=(u-root)*7.;float b=opt.y*(zig(root*n,k)*.71+zig(root*n*2.6,k+9.)*.29)*sin(3.141593*root);

@@ -6,11 +6,16 @@ import { NS, STATE, CH, INIT, PAL, PROTO, DMG, EFF, normState } from "./const.js
 import { DPI, grid, feetPerCell, V, c01, tokens, token, moveToken, teleportToken, setVisible, shrinkHide, stop, clearAll, wait } from "./engine.js";
 import {findCore,lensGeometry,ERASE} from './targeting.js';
 import { calibratePlates } from './astra.js';
+import {primeRelics} from './relics.js';
+import {primeTouch} from './touch.js';
 import * as FX from "./fx.js";
 import { AURA } from "./auras.js";
 import { turnEvents, applyEvents, matchChip, sameName, untilText } from "./turns.js";
 import { pickPoints, cancelPick } from "./pick.js";
 
+import {RESERVE,readSlots,usable,title,cast} from './summon.js';
+let summonFlight=null, eraseFlight=null;
+let nextHand = -1;
 let GM = false, ready = false, st = normState(null), init = null, FT = 5;
 const note = m => OBR.notification.show(m).catch(() => {});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -133,7 +138,7 @@ async function bigMsg(text, col) {
 function playFx(m) {
   try {
     switch (m.k) {
-      case "touch": return FX.touch(m.B, m.T, m.v);
+      case "touch": return FX.touch(m.B, m.T, m.v, m.side);
       case "weave": return FX.weave(m.B, m.T, m.hit);
       case "wave": return FX.wave(m.B, m.aim, m.L, m.hits);
       case "summon": return FX.summon(m.B, m.pts);
@@ -244,6 +249,26 @@ async function cmd(m) {
     const p = await point({labels:[label+' · кликни токен'],tokenOnly:true,...opts});
     if (!p) return false; ids=[p[0].tok];return true;
   };
+  if(c==='remember'||c==='forget'||c==='repeatFirst'){
+    const i=Number(m.slot);
+    if(![0,1].includes(i))return;
+    if(c==='remember' && map && !await one('Запомнить Архиноида '+(i+1),{hidden:true,exclude:[st.boss,...Object.values(st.keys)]}))return;
+    const reserve=readSlots(await OBR.scene.getMetadata());
+    if(!valid())return;
+    let it=null;
+    if(c!=='forget'){
+      if(c==='repeatFirst')ids=[reserve[0]];
+      if(ids.length!==1||!ids[0])return note('Выбери один токен Архиноида.');
+      [it]=await OBR.scene.items.getItems(ids);
+      if(!usable(it,st))return note('Подойдёт токен персонажа или скакуна, кроме босса и Ключей.');
+    }
+    if(!valid())return;
+    reserve[i]=it?.id||null;
+    await OBR.scene.setMetadata({[RESERVE]:reserve});
+    return note(it?'Призыв · '+(i+1)+' · '+title(it):'Ячейка Призыва очищена');
+  }
+  if(c==='reset'||c==='clearEff'){summonFlight=null;eraseFlight=null;}
+  if(c==='disarm')return dropEff(x=>x.a==='charge');
   if(map && (c==='boss'||c==='assignKey'||(c==='proto'&&!st.keys[m.p]))) {
     if(!await one(c==='boss'?'Назначить босса':PROTO[m.p].key,{props:true,hidden:true,exclude:c==='boss'?[]:[st.boss]})) return;
   }
@@ -288,8 +313,9 @@ async function cmd(m) {
   const BB = P2(B);
   switch (c) {
     case "touch": {
-      const ts = await targets(ids); if (!ts) return; const T = ts[0];
-      emit({ k: "touch", B: BB, T: P2(T), v: m.v });
+      const ts = await targets(ids); if (!ts || !valid()) return; const T = ts[0];
+      emit({ k: "touch", B: BB, T: P2(T), v: m.v, side: nextHand });
+      nextHand *= -1;
       if (m.v === "fail") addEff(1900, "nets", T, T.name, "e");
       return;
     }
@@ -313,36 +339,47 @@ async function cmd(m) {
       const L = cells(60), push = cells(20), res = m.res || {};
       const hits = ts.map(t => { const fail = res[t.id] !== "ok"; const dir = V.norm(V.sub(t, B)); return { id: t.id, x: t.x, y: t.y, r: t.r, fail, to: fail ? V.add(t, V.mul(dir, push)) : null }; });
       const T0 = emit({ k: "wave", B: BB, aim, L, hits: hits.map(({ id, ...h }) => h) }) || 650;
-      const O = V.pol(B, B.r * .9, V.ang(B, aim));
+      const O = V.pol(B, B.r * .55, V.ang(B, aim));
       for (const h of hits) if (h.fail) setTimeout(() => moveToken(h.id, h.to, 420, 12), T0 + c01(V.dist(O, h) / L) * 1100 + 80);
       return;
     }
     case "summon": {
-      let pts = [], show = [];
-      if (ids.length) { const ts = (await tokens(ids)).filter(t => t.id !== st.boss); pts = ts.map(P2); show = ts.map(t => t.id); }
-      if (!pts.length) { const p = await point({ n: 2, from:B, hidden:true, exclude:[B.id], labels: ["Первый страж: укажи точку или скрытый токен", "Второй страж: укажи точку или скрытый токен"] }); if (!p) return; pts = p.map(q => ({ x: q.x, y: q.y, r: DPI * .5 })); show = p.map(q => q.tok).filter(Boolean); }
-      const tR = emit({ k: "summon", B: BB, pts }) || 2250;
-      for (const id of show) setTimeout(() => setVisible(id, true), tR);
+      if(summonFlight)return note('Призыв уже идёт.');
+      const stamp=sceneEpoch, ticket={};
+      const alive=()=>ready&&GM&&stamp===sceneEpoch&&summonFlight===ticket;
+      try{
+        await cast({scene:OBR.scene,state:()=>st,point,valid,wait,alive,
+          play:pts=>{summonFlight=ticket;return emit({k:'summon',B:BB,pts});}});
+      }catch(e){if(ready&&GM&&stamp===sceneEpoch)note('Призыв · '+e.message);}
+      finally{if(summonFlight===ticket)summonFlight=null;}
       return;
     }
     case "charge": {
       const ts = await targets(ids); if (!ts) return; const T = ts[0];
       emit({ k: "chargeIntro", B: BB, T: P2(T) });
-      dropEff(x => x.a === "charge");
-      addEff(1000, "charge", T, T.name, "x");
+      const mark=makeEff('charge',T,T.name,'x');
+      await mutate(s=>{s.e=s.e.filter(x=>x.a!=='charge');s.e.push(mark);return s;});
       return toast(`🎯 Стирание заряжено на «${T.name}» — удар в следующий ход босса`);
     }
     case "strike": {
       const ch = st.e.find(x => x.a === "charge");
       const tid = ch ? ch.tok : ids[0]; const T = tid && await token(tid);
-      if (!T) return toast("Нет заряженной цели: выдели токен или сначала «Зарядка»");
+      if(!valid())return;
+      if(eraseFlight)return note('Стирание уже идёт.');
+      if(!T||!T.vis)return note('Нужна видимая цель Стирания. Выбери её заново.');
       const nf=Math.max(0,Math.min(6,m.fails|0));const erased=nf===6||!!m.erased;
       dropEff(x=>x.a==='charge');
       const peak=emit({k:'strike',T:P2(T),tid:T.id,erased})||ERASE.peak;
       // This cast alone can hide the target. Standard counts affect the damage text only.
-      const stamp=sceneEpoch;
-      if(erased)setTimeout(()=>{if(ready&&GM&&stamp===sceneEpoch)shrinkHide(T.id,ERASE.shrink);},peak-ERASE.shrink);
-      setTimeout(()=>{if(ready&&GM&&stamp===sceneEpoch)emit({k:'msg',text:erased?`✖ ${T.name} СТЁРТ(А) ИЗ СИСТЕМЫ`:`Стирание: провалов ${nf} из 6 — ${nf*3}к8 урона`,col:erased?'#FF4D6D':PAL.cy});},ERASE.total-350);
+      const stamp=sceneEpoch,ticket={};
+      eraseFlight=ticket;
+      const stillHere=()=>ready&&GM&&stamp===sceneEpoch, active=()=>ticket===eraseFlight;
+      if(erased)setTimeout(()=>{
+        if(stillHere()&&active())shrinkHide(T.id,ERASE.shrink,stillHere,active)
+          .catch(e=>note('Проверь видимость цели · '+e.message));
+      },peak-ERASE.shrink);
+      setTimeout(()=>{if(active())eraseFlight=null;},ERASE.total);
+      setTimeout(()=>{if(stillHere()&&active())emit({k:'msg',text:erased?`✖ ${T.name} СТЁРТ(А) ИЗ СИСТЕМЫ`:`Стирание: провалов ${nf} из 6 — ${nf*3}к8 урона`,col:erased?'#FF4D6D':PAL.cy});},ERASE.total-350);
       return;
     }
     case "sphere": {
@@ -383,7 +420,7 @@ async function cmd(m) {
       const L=cells(30);emit({ k: "lens", H:P2(H), B:BB, fail:!!m.fail, L });
       if(!lensGeometry(H,BB,L).reaches)return toast('Босс вне 30-футового конуса: Линза не наложила эффект.');
       if (m.fail) {
-        dropEff(x => x.a === "open");
+        dropEff(x => x.a === "open" || x.a === "charge");
         addEff(950, "stun", B, B.name, "e");
         setTimeout(() => emit({ k: "msg", text: "🔶 СИСТЕМА ОГЛУШЕНА · КД 14 · БАРЬЕР ОТКЛЮЧЁН", col: PAL.lens }), 1100);
         if (st.proto === "loop" && st.snap) setTimeout(() => loopBreak("Петля сорвана: Эмерджентность оглушена"), 1700);
@@ -468,6 +505,7 @@ async function loopBreak(text) {
 async function keyBreak(B, id) {
   const K = id && await token(id); if (!K) return toast("Выдели токен Ключа");
   const p = Object.keys(st.keys).find(k => st.keys[k] === id) || null, P = p && PROTO[p];
+  dropEff(x=>x.a==="charge");
   const tx = emit({ k: "keyBreak", B: P2(B), K: P2(K), col: P ? (P.glow || P.color) : PAL.cy }) || 1500;
   setTimeout(() => setVisible(id, false), tx + 60);
   later(tx + 100, s => { if (p) s.broken[p] = true; if (s.pk === id) { s.proto = null; s.pk = null; s.wall = null; s.snap = null; } return s; });
@@ -511,8 +549,10 @@ async function sceneReady() {
   try { onMeta(await OBR.room.getMetadata()); } catch (e) {}
 }
 OBR.onReady(async () => {
+  void primeTouch();
+  primeRelics();
   try { GM = (await OBR.player.getRole()) === "GM"; } catch (e) {}
-  OBR.player.onChange(p => { GM = p.role === "GM"; if (!GM) { ++commandId; cancelPick(); } });
+  OBR.player.onChange(p => { GM = p.role === "GM"; if (!GM) { summonFlight=null; eraseFlight=null; ++commandId; cancelPick(); } });
   OBR.room.onMetadataChange(md => { if (ready) onMeta(md); });
   OBR.broadcast.onMessage(CH, ev => {
     const m = ev.data || {};
@@ -520,7 +560,7 @@ OBR.onReady(async () => {
     else if (m.op === "cmd" && GM) { if (!ready) return toast("Сцена не готова"); cmd(m).catch(e => { console.warn("[emergence] cmd", e); toast("Ошибка: " + (e && e.message || e)); }); }
   });
   OBR.scene.items.onChange(() => { if (ready) posSoon(); });
-  OBR.scene.onReadyChange(r => { if (r) sceneReady(); else { ready = false; ++sceneEpoch; focusUntil.clear(); ++commandId; cancelPick(); for (const o of LIVE.values()) stop(o.anim, true); LIVE.clear(); void clearAll(); } });
+  OBR.scene.onReadyChange(r => { if (r) sceneReady(); else { ready = false; summonFlight=null; eraseFlight=null; ++sceneEpoch; focusUntil.clear(); ++commandId; cancelPick(); for (const o of LIVE.values()) stop(o.anim, true); LIVE.clear(); void clearAll(); } });
   try { if (await OBR.scene.isReady()) sceneReady(); } catch (e) {}
   OBR.viewport && setInterval(alarm, 1500);
   window.addEventListener("storage", () => alarm());

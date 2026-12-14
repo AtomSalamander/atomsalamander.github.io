@@ -1,9 +1,9 @@
 // Висящие (постоянные) эффекты. Каждый — циклическая анимация, которая следует за токенами
 // через G(id) → {x, y, r, vis} | null (кэш позиций из background.js).
 import { DPI, TAU, V, c01, lerp, rnd, out2, out3, spawn, poly, line, circle, ringPts, hexPts, starPts, boltPts, crackSet, arcPts } from "./engine.js";
-import { marker,wallField } from './astra.js';
+import { marker,wallField,make,pos } from './astra.js';
 import { PAL } from "./const.js";
-import { tentPts, tentacleKit, eyeShape, hexLattice, clockTicks } from "./fx.js";
+import { clockTicks, protocolId } from "./fx.js";
 
 const { cy: CY, cy2: CY2, navy: NAVY, white: WH, lens: LENS, lens2: LENS2 } = PAL;
 const set = (P, it, q) => P.set(it.id, q);
@@ -71,66 +71,31 @@ function web(G, { tok }) {
   }, { every: 33 });
 }
 // Стирание: зарядка — сотовый диск, прицельные лучи, прицел и взгляд босса
-function charge(G, { tok, boss }) {
-  const F = follower(G), D = DPI;
-  const cells = hexLattice(D * 1.9, D * .3).map(h => ({ h, it: poly({ pts: hexPts(D * .27, 0, h.x, h.y), fill: CY, fo: 0, stroke: CY2, so: 0, sw: D * .012, layer: "DRAWING" }), ph: rnd(0, TAU) }));
-  const aims = [0, 1, 2, 3, 4, 5].map(() => { const l = line({ pts: [{ x: 0, y: 0 }, { x: 0, y: 0 }], stroke: CY2, so: 0, sw: D * .025 }); l.style.strokeDash = [D * .16, D * .1]; return l; });
-  const ch = circle({ r: D * .26, stroke: WH, so: 0, sw: D * .03 }), ticks = [0, 1, 2, 3].map(k => line({ pts: [V.pol({ x: 0, y: 0 }, D * .14, k * TAU / 4), V.pol({ x: 0, y: 0 }, D * .38, k * TAU / 4)], stroke: CY2, so: 0, sw: D * .035 }));
-  const dot = circle({ r: D * .05, fill: WH, fo: 0 });
-  const teth = line({ pts: [{ x: 0, y: 0 }, { x: 0, y: 0 }], stroke: CY, so: 0, sw: D * .02 }); teth.style.strokeDash = [D * .1, D * .12];
-  const pulse = circle({ r: D * .08, fill: CY2, fo: 0 });
-  const items = [...cells.map(c => c.it), teth, pulse, ...aims, ch, ...ticks, dot];
-  return loop(items, (sec, P, a) => {
-    const T = F(tok); if (!T) return hide(P, items);
-    const v = a.v, sc = Math.max(1, T.r / (D * .5));
-    cells.forEach(c => set(P, c.it, { x: T.x, y: T.y, s: sc, r: sec * 8, fo: v * (.05 + .07 * (.5 + .5 * Math.sin(sec * 3 + c.ph))), so: v * (.25 + .35 * (.5 + .5 * Math.sin(sec * 3 + c.ph))) }));
-    aims.forEach((it, k) => { const an = k * TAU / 6 + sec * .3, R = T.r * 2.4 + Math.sin(sec * 2 + k) * D * .2; set(P, it, { pts: [V.pol(T, R, an), V.pol(T, T.r * 1.08, an)], so: v * (.45 + .3 * Math.sin(sec * 6 + k)) }); });
-    const c = { x: T.x, y: T.y - T.r - D * .5 };
-    set(P, ch, { x: c.x, y: c.y, so: v, s: 1 + .08 * Math.sin(sec * 5) });
-    ticks.forEach(it => set(P, it, { x: c.x, y: c.y, r: sec * 60, so: v }));
-    set(P, dot, { x: c.x, y: c.y, fo: v * (Math.sin(sec * 8) > 0 ? 1 : .3) });
-    const B = F(boss);
-    if (B) {
-      const S = { x: B.x, y: B.y - B.r * .55 }, u = (sec * .7) % 1, q = V.lerp(S, T, u);
-      set(P, teth, { pts: [S, T], so: v * .35 }); set(P, pulse, { x: q.x, y: q.y, fo: v * Math.sin(u * Math.PI) * .9 });
-    } else { set(P, teth, { so: 0 }); set(P, pulse, { fo: 0 }); }
-  }, { every: 33 });
+function linked(G,{tok,boss},mode){
+  const F=follower(G),D=DPI,grab=mode==='grab',eye=mode==='appro';
+  const unit=grab?D:D*.42;
+  const target=make(grab?'cocoon':eye?'witness':'survey',{x:0,y:0},D,D,D,{col:CY2});
+  const thread=make(grab?'tendon':'current',{x:0,y:0},unit,D,D,{col:CY2,layer:grab?'ATTACHMENT':'DRAWING'});
+  return loop([target,thread],(sec,P,a)=>{
+    const T=F(tok),B=F(boss),v=a.v;
+    const phase=z=>({x:grab?1:.6,y:sec,z});
+    if(!T||(!B&&grab)){for(const it of [target,thread])set(P,it,{phase:phase(0)});return;}
+    const r=grab?1.54*T.r:eye?.53*D:Math.max(D*1.52,T.r*2.85);
+    const c=eye?{x:T.x,y:T.y-T.r-D*(.53+.04*Math.sin(sec*2))}:T;
+    const side=2.65*r;
+    set(P,target,{...pos(c,side,side),box:[side,side,r],phase:phase(v)});
+    if(!B){set(P,thread,{phase:phase(0)});return;}
+    const start=grab?V.pol(B,B.r*.6,V.ang(B,T)):{x:B.x,y:B.y-B.r*.53};
+    const end=grab?V.lerp(start,V.pol(T,T.r*.78,V.ang(T,B)),out3(a.k)):c;
+    const d=V.sub(end,start),len=V.dist(start,end);
+    const w=Math.abs(d.x)+2.4*unit,h=Math.abs(d.y)+2.4*unit;
+    set(P,thread,{...pos(V.lerp(start,end,.5),w,h),box:[w,h,unit],
+      phase:phase(len<1?0:v*(grab?1:.52)),axis:V.norm(d),opt:{x:len/unit,y:grab?1:2,z:1}});
+  },{every:50,appear:grab?350:550,fade:grab?750:520});
 }
-// Сфера: щупальце держит цель; при снятии — втягивается обратно
-function grab(G, { tok, boss }) {
-  const F = follower(G), D = DPI, kit = tentacleKit();
-  const coil = line({ pts: [{ x: 0, y: 0 }, { x: 0, y: 0 }], stroke: "#B5C7D6", so: 0, sw: D * .1, tension: .5 });
-  const coilO = line({ pts: [{ x: 0, y: 0 }, { x: 0, y: 0 }], stroke: "#2C4157", so: 0, sw: D * .15, tension: .5 });
-  const items = [coilO, coil, ...kit.items];
-  return loop(items, (sec, P, a) => {
-    const T = F(tok), B = F(boss); if (!T || !B) return hide(P, items);
-    const k = a.k, A = V.pol(B, B.r * .6, V.ang(B, T)), tip = V.lerp(A, V.pol(T, T.r * .35, V.ang(T, B) + .4), out3(k));
-    kit.draw(P, tentPts(A, tip, sec * .6, D * .25, 16, 1), Math.min(1, a.v * 1.5) * (k < .15 ? k / .15 : 1), sec);
-    const pts = []; for (let i = 0; i <= 26; i++) { const an = i / 26 * TAU * 1.4 + sec * .4, rr = T.r * (1.02 + .06 * Math.sin(i * .9 + sec * 2)); pts.push({ x: Math.cos(an) * rr, y: Math.sin(an) * rr * .9 + (i / 26 - .5) * T.r * .3 }); }
-    const ca = a.v * c01(k * 2 - 1);
-    set(P, coil, { x: T.x, y: T.y, pts, so: ca * .95 }); set(P, coilO, { x: T.x, y: T.y, pts, so: ca * .9 });
-  }, { every: 33, appear: 350, fade: 900 });
-}
-// Присвоение: глаз в шестиграннике над целью
-function appro(G, { tok, boss }) {
-  const F = follower(G), D = DPI, w = D * .3;
-  const hx = poly({ pts: hexPts(w * 1.35), stroke: CY2, so: 0, sw: D * .03, fill: NAVY, fo: 0 });
-  const hx2 = poly({ pts: hexPts(w * 1.6), stroke: CY, so: 0, sw: D * .015 }); hx2.style.strokeDash = [D * .08, D * .06];
-  const ey = poly({ pts: eyeShape({ x: 0, y: 0 }, w), stroke: WH, so: 0, sw: D * .025, fill: CY, fo: 0, tension: .2 });
-  const ir = circle({ r: w * .3, fill: CY2, fo: 0 }), pu = poly({ pts: ringPts(1, 12).map(p => ({ x: p.x * w * .07, y: p.y * w * .26 })), fill: NAVY, fo: 0 });
-  const th = line({ pts: [{ x: 0, y: 0 }, { x: 0, y: 0 }], stroke: CY, so: 0, sw: D * .015 });
-  const items = [th, hx2, hx, ey, ir, pu];
-  return loop(items, (sec, P, a) => {
-    const T = F(tok); if (!T) return hide(P, items);
-    const v = a.v, c = { x: T.x, y: T.y - T.r - D * .45 + Math.sin(sec * 1.8) * D * .04 }, blink = (sec % 4) > 3.85 ? .1 : 1;
-    set(P, hx, { x: c.x, y: c.y, r: sec * 20, so: v, fo: v * .65 }); set(P, hx2, { x: c.x, y: c.y, r: -sec * 35, so: v * .7 });
-    set(P, ey, { x: c.x, y: c.y, sy: blink, sx: 1, so: v, fo: v * .25 });
-    const look = { x: Math.sin(sec * .9) * w * .25, y: 0 };
-    set(P, ir, { x: c.x + look.x, y: c.y, fo: v * blink, s: 1 }); set(P, pu, { x: c.x + look.x, y: c.y, fo: v * blink });
-    const B = F(boss);
-    set(P, th, B ? { pts: [{ x: B.x, y: B.y - B.r * .55 }, c], so: v * (.12 + .1 * Math.sin(sec * 4)) } : { so: 0 });
-  }, { every: 33 });
-}
+const charge=(G,args)=>linked(G,args,'charge');
+const grab=(G,args)=>linked(G,args,'grab');
+const appro=(G,args)=>linked(G,args,'appro');
 // Линза (провал): оранжевые трещины на боссе и звёзды оглушения
 function stun(G, { tok }) {
   const F = follower(G), D = DPI;
@@ -160,17 +125,17 @@ function open(G, { tok }) {
 }
 // Перекалибровка: оболочка из сот цвета стихии
 function recal(G, { tok, col }) {
-  const F=follower(G);return marker('shield',()=>{const T=F(tok);return T?{...T,r:T.r*1.12}:null;},{col,alpha:.65});
+  const F=follower(G);return marker('scales',()=>{const T=F(tok);return T?{...T,r:T.r*1.25}:null;},{col,alpha:.65});
 }
 // Остаточное свечение только на объекте «Ядро».
 function core(G, { tok }) {
-  const F=follower(G);return marker('relic',()=>{const T=F(tok);return T?{...T,r:T.r*1.36}:null;},{col:CY2});
+  const F=follower(G);return marker('heartLight',()=>{const T=F(tok);return T?{...T,r:T.r*1.36}:null;},{col:CY2});
 }
 
 // ──────────────────── Ключи и Протоколы ────────────────────
 // Горящий Ключ: пульсирующее ядро, два вращающихся кольца, шестигранная рамка, мерцающие лучи
 function keyGlow(G, { tok, col, dim }) {
-  const F=follower(G);return marker('seal',()=>{const T=F(tok);return T?{...T,r:Math.max(T.r,DPI*.5)*1.52}:null;},{col,opt:[6,0,0],alpha:dim?.32:.95});
+  const F=follower(G);return marker('cipher',()=>{const T=F(tok);return T?{...T,r:Math.max(T.r,DPI*.5)*1.52}:null;},{col,opt:[protocolId(col),0,0],alpha:dim?.26:.79});
 }
 // Вены: светящиеся линии от босса к целым Ключам (источник Барьера)
 function veins(G, { boss, keys, dim }) {

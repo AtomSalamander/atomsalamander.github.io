@@ -2,6 +2,34 @@ import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { STATE, CH, PROTO, DMG, EFF, normState } from "./const.js";
 import { untilText } from "./turns.js";
 
+import {readSlots, roster, title} from './summon.js';
+let rosterSeq=0;
+async function drawReserve(md,items){
+  const ticket=++rosterSeq;
+  if(!isGM){$('#reserve').replaceChildren();return;}
+  try{
+    if(!md)md=await OBR.scene.getMetadata();
+    const ids=readSlots(md);
+    if(!items)items=await OBR.scene.items.getItems();
+    if(ticket!==rosterSeq||!isGM)return;
+    const rows=roster(ids,items,st);
+    $('#reserve').innerHTML=rows.map(({i,id,it,active})=>{
+      const name=it?title(it):id?'Выбери заново':'Свободно';
+      return '<div class="slot"><span>'+(i+1)+'</span><b title="'+esc(name)+'">'+esc(name)+'</b>'+
+        (active?'<small>В бою</small>':'')+
+        '<button class="alt" data-c="remember" data-slot="'+i+'">'+(id?'Сменить':'Запомнить')+'</button>'+
+        '<button class="alt" aria-label="Очистить ячейку '+(i+1)+'" data-c="forget" data-slot="'+i+'" '+(id?'':'disabled')+'>×</button></div>';
+    }).join('');
+    const free=rows.filter(a=>!a.active&&a.id),error=free.some(a=>!a.it);
+    $('#twins').disabled=!rows[0].it||ids[0]===ids[1];
+    $('#call').disabled=error||!free.length;
+    $('#call').textContent=free.length&&!error?'Призвать · '+free.length:'Призвать';
+    $('#reserveHint').textContent=error?'Исходный токен недоступен. Замени его или очисти ячейку.':
+      rows.every(a=>a.active)?'Оба в бою. Удали или скрой побеждённого, чтобы освободить место.':
+      free.length?'Укажи '+(free.length===1?'точку для копии':'две точки по порядку')+'. Оригиналы останутся на месте.':
+      'Запомни один или два токена на этой сцене. Подойдут и скрытые.';
+  }catch{if(ticket===rosterSeq){$('#reserve').replaceChildren();$('#call').disabled=$('#twins').disabled=true;$('#reserveHint').textContent='Открой сцену, чтобы выбрать Архиноидов.';}}
+}
 const $ = s => document.querySelector(s);
 let st = normState(null), sel = [], names = new Map(), res = {}, isGM = false;
 
@@ -66,15 +94,17 @@ async function drawAll() {
   $("#boss").textContent = st.boss ? (st.bn || nm(st.boss)) : "— не назначен";
   $("#veinsBtn").classList.toggle("on", !!st.veins);
   $("#veinsBtn").textContent = "Вены Барьера: " + (st.veins ? "вкл" : "выкл");
+  $('#disarm').hidden=!st.e.some(e=>e.a==='charge');
   drawSel(); drawProtos(); drawEffs();
 }
-function drawRole() { $("#gmOnly").style.display = isGM ? "none" : "block"; $("#ui").style.display = isGM ? "block" : "none"; }
+function drawRole() { void drawReserve(); $("#gmOnly").style.display = isGM ? "none" : "block"; $("#ui").style.display = isGM ? "block" : "none"; }
 
 document.addEventListener("click", ev => {
   const chip = ev.target.closest(".chip[data-id]");
   if (chip) { const id = chip.dataset.id; res[id] = res[id] === "ok" ? "fail" : "ok"; drawSel(); return; }
   const b = ev.target.closest("button[data-c]"); if (!b || b.disabled) return;
   const d = b.dataset, c = d.c, x = {};
+  if (d.slot!==undefined) x.slot=Number(d.slot);
   if (d.v) x.v = d.v;
   if (d.p) x.p = d.p;
   if (d.id) x.id = d.id;
@@ -106,8 +136,12 @@ OBR.onReady(async () => {
     if (s.join() !== sel.join()) { sel = s; for (const id of Object.keys(res)) if (!sel.includes(id)) delete res[id]; await loadNames(sel); drawSel(); }
   });
   try { sel = (await OBR.player.getSelection()) || []; } catch (e) {}
-  OBR.room.onMetadataChange(md => { st = normState(md[STATE]); drawAll(); });
+  OBR.scene.onMetadataChange(md=>drawReserve(md));
+  let timer;
+  OBR.scene.items.onChange(items=>{clearTimeout(timer);timer=setTimeout(()=>drawReserve(null,items),120);});
+  OBR.scene.onReadyChange(()=>drawReserve());
+  OBR.room.onMetadataChange(md => { st = normState(md[STATE]); drawAll(); void drawReserve(); });
   try { st = normState((await OBR.room.getMetadata())[STATE]); } catch (e) {}
   OBR.broadcast.onMessage(CH, ev => { const m = ev.data || {}; if (m.op === "toast") toast(m.text); });
-  drawAll();
+  drawAll();void drawReserve();
 });

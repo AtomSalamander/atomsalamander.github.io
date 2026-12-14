@@ -28,6 +28,12 @@ button:disabled{opacity:.4;cursor:default;filter:none}
 .tag{font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:var(--c);color:#04121f;animation:bl 1.4s ease-in-out infinite}
 @keyframes bl{50%{opacity:.4}}
 .hint{font-size:11px;color:#7fa6c4;margin:2px 0 6px}
+#reserve .slot{padding:4px 0;margin:0}
+#reserve .slot span{width:16px;text-align:center;color:#4df3ff}
+#reserve .slot b{font-size:12px}
+#reserve .slot small{color:#65dfb2}
+#reserve .slot button{padding:5px 7px}
+#call{flex:1}
 #sel{font-size:12px;color:#bfe9ff}
 .chip{display:inline-flex;gap:4px;align-items:center;padding:2px 7px;border-radius:7px;background:#163454;font-size:12px;cursor:pointer;margin:2px}
 .chip.f{background:#5a1d26}.chip.s{background:#164a33}
@@ -58,10 +64,15 @@ input[type=number]{width:54px}
     <div class="row"><span class="lbl">✋ Касание Системы</span><button class="bad" data-c="touch" data-v="fail">Попал · спас провал</button><button data-c="touch" data-v="ok">Попал · спас успех</button><button class="alt" data-c="touch" data-v="miss">Промах</button></div>
     <div class="row"><span class="lbl">🧶 Плетение</span><button class="bad" data-c="weave" data-hit="1">Попадание</button><button class="alt" data-c="weave">Промах</button></div>
     <div class="row"><span class="lbl">🌊 Волна Порядка · конус 60 фт</span><button data-c="wave">Волна Порядка</button></div>
-    <div class="row"><span class="lbl">🛡 Призыв стражей · 2 точки или токены</span><button data-c="summon">Призвать</button></div>
+  </div>
+  <h2>Призыв Боевых Архиноидов</h2>
+  <div class="card">
+    <div id="reserve"></div>
+    <div class="row"><button id="twins" data-c="repeatFirst" data-slot="1" class="alt" disabled>Два одинаковых</button><button id="call" data-c="summon" disabled>Призвать</button></div>
+    <div class="hint" id="reserveHint">Запомни один или два токена. Подойдут и скрытые.</div>
   </div>
   <div class="card">
-    <div class="row"><span class="lbl">🎯 Стирание</span><button data-c="charge">Зарядка на цель</button></div>
+    <div class="row"><span class="lbl">🎯 Стирание</span><button data-c="charge">Зарядка на цель</button><button class="alt" data-c="disarm" id="disarm" hidden>Сорвать зарядку</button></div>
     <div class="row">Провалов из 6: <input type="number" id="fails" min="0" max="6" value="3"><label><input type="checkbox" id="erased"> HP до 0</label><button class="bad" data-c="strike">Стереть из реальности</button></div>
   </div>
   <h2>Легендарные действия</h2>
