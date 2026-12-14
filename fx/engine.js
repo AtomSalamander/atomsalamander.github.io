@@ -43,7 +43,7 @@ async function tick(){nextTick=Infinity;timer=null;busy=true;const stamp=epoch,b
  try{const due=queued.filter(g=>g.t0<=begin&&begin<g.t0+g.anim.dur);queued=queued.filter(g=>g.t0>begin);
   if(due.length){if(!await addTracked(due.flatMap(g=>g.items),stamp))return;for(const g of due)anims.add({...g.anim,t0:g.t0,ids:g.items.map(i=>i.id)});}
   const t=now(),P=new Map(),dead=[];for(const a of anims){const dt=t-a.t0;if((a.until!=null&&t>=a.until)||(!a.loop&&dt>=a.dur)){anims.delete(a);dead.push(...a.ids);continue;}
-   if(a.loop&&a.next>t)continue;if(a.loop)a.next=t+50;
+   if(a.loop&&a.next>t)continue;if(a.loop)a.next=t+(a.interval||50);
    try{a.f(a.loop?dt/1000:c01(dt/a.dur),P);}catch(e){console.warn('[fx] frame',e);anims.delete(a);dead.push(...a.ids);}}
   for(const id of dead){P.delete(id);live.delete(id);}if(dead.length)await remove(dead);if(stamp!==epoch)return;
   const src=[],patch=new Map();for(const [id,q] of P){const it=live.get(id);if(!it)continue;src.push(it);patch.set(id,changes(it,q));}
@@ -471,6 +471,11 @@ export async function play(A, cId, tIds = [], opt = {}) {
   if(stamp!==epoch)return hits;
   for (const step of A.cast || []) {
     const st={...step,finish:step.finish??finish(A.id,A.visualElement)};
+    if (st.fx === "bardRose") {
+      const scale = await OBR.scene.grid.getScale().catch(()=>null);
+      if(stamp!==epoch)return hits;
+      st.radius=A.area.side/(2*(Number(scale?.parsed?.multiplier)||5));
+    }
     if (st.fx === "volley") {
       Object.assign(hits, drawVolley(brush, C, T, A, opt.beams, st, DPI));
       continue;
@@ -513,7 +518,7 @@ export async function play(A, cId, tIds = [], opt = {}) {
       });
       continue;
     }
-    if (st.fx === "projectile" || st.fx === "beam" || st.fx === "bolt" || st.fx === "threads" || st.fx === "seam") {
+    if (st.fx === "bardFlight" || st.fx === "projectile" || st.fx === "beam" || st.fx === "bolt" || st.fx === "threads" || st.fx === "seam") {
       if (!C) continue;
       T.forEach((t, k) => {
         if (t.id === C.id) return;
@@ -548,7 +553,8 @@ export async function play(A, cId, tIds = [], opt = {}) {
 }
 
 // ── висящие эффекты (ауры), привязаны к токену и двигаются вместе с ним ──
-export async function startAura(parts, tok, abilityId, el) {
+export async function startAura(parts, tok, abilityId, el, copies) {
+  let mirrors;
   const stamp=epoch;await Promise.all([grid(),calibrate()]);
   const T = (await tokens([tok]))[tok];
   if (!T) throw new Error("token not found");
@@ -559,6 +565,10 @@ export async function startAura(parts, tok, abilityId, el) {
     const col = p.color || "#b48cff", per = p.period || 2, pu = p.pulse ?? 0.04, op = p.opacity, sp = p.spin || 0;
     const wave = t => Math.sin(t * TAU / per);
     const fl = t => 1 - (p.flicker || 0) * Math.pow(0.5 + 0.5 * Math.sin(t * 7.3 + Math.sin(t * 2.1) * 3), 4);   // «мерцание»
+    if(p.fx==="bardMirrors"){
+      mirrors=brush.mirrors(p,T,tok,z,copies);
+      items.push(mirrors.it);fs.push(mirrors.f);continue;
+    }
     const plate=brush.aura(p,T,tok,z+items.length);
     if(plate){items.push(plate.it);fs.push(plate.f);
     } else if (p.fx === "hypno") {
@@ -761,8 +771,9 @@ export async function startAura(parts, tok, abilityId, el) {
   if (!items.length) throw new Error("empty aura");
   if(!await addTracked(items,stamp))throw Error("scene changed");
   const a = { ids: items.map(i => i.id), loop: true, t0: now(), f: (t, P) => fs.forEach(f => f(t, P)) };
+  if (!mirrors && parts[0]?.fx.startsWith("bard")) a.interval=94;
   anims.add(a); kick();
-  return { tok, a };
+  return { tok, a, mirrors };
 }
 // Зона в точке (Тьма): висит, пока её не снимут. Rc — радиус в клетках; quick — без «разливания» (смена радиуса)
 // tok — id токена: зона прикрепляется к нему и двигается вместе с ним (pt — его текущий центр)
@@ -774,7 +785,11 @@ export async function startZone(p, pt, Rc, quick, tok) {
   const a={ids:[it.id],loop:true,t0:now(),f:(t,P)=>{const q=c01(t*1000/enter);const alpha=a.until==null?1:c01((a.until-now())/fade);
     P.set(it.id,brush.phase(.035+.965*out3(q),t,q*alpha*(p.opacity??.95)));}};anims.add(a);kick();return {tok:tok||null,pt:c,a,fade};
 }
-export function stopAura(r,del=true){if(!r)return;if(del&&r.fade&&anims.has(r.a)){r.a.until=now()+r.fade;kick();return;}
+export function stopAura(r,del=true){if(!r)return;
+ if(del&&r.mirrors&&anims.has(r.a)){
+  r.mirrors.set(0);r.a.until=now()+510;kick();return;
+ }
+ if(del&&r.fade&&anims.has(r.a)){r.a.until=now()+r.fade;kick();return;}
  anims.delete(r.a);for(const id of r.a.ids)live.delete(id);if(del)void remove(r.a.ids);}
 export function stopAll(){astra.stop();epoch++;queued=[];anims.clear();clearTimeout(timer);timer=null;nextTick=Infinity;
  const ids=[...live.keys()];live.clear();void remove(ids);calibration=null;pivot={x:0,y:0};}

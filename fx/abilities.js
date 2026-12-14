@@ -58,7 +58,9 @@ const SOFT_BURST = { sparks: 0, flash: 0 };
 
 import { occultSpells, paralyzingRay } from "./occult-spells.js";
 
+import { bard } from "./bard.js";
 export const ABILITIES = [
+  ...bard,
   // ─── Арка 7 · Шариты ───
   {
     id: "niala-name-theft", name: "Похищение имени", icon: "🫥", group: "Арка 7 · Мать Ниала",

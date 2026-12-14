@@ -53,6 +53,10 @@ function shape(p) {
   let q = { x: p.x, y: p.y };
   const dx = p.x - C.x, dy = p.y - C.y, d = Math.hypot(dx, dy);
   if (S.range && d > S.range) q = { x: C.x + dx / d * S.range, y: C.y + dy / d * S.range };   // дальше дальности — прижимаем к краю
+  if (S.cfg.shape === "square") {
+    const inside = S.toks.filter(t => Math.max(Math.abs(t.x-q.x), Math.abs(t.y-q.y)) <= S.R + (t.r || S.DPI/2)*.5);
+    return {pt:q, inside};
+  }
   if (S.cfg.line) {   // линия шириной W от заклинателя до точки (Шов Порога) — заклинатель не задевается
     const lx = q.x - C.x, ly = q.y - C.y, l2 = lx * lx + ly * ly || 1;
     const inside = S.toks.filter(t => {
@@ -91,13 +95,54 @@ async function move(p) {
   catch (e) { console.warn("[fx] aim", e); }
   finally { busy = false; }
 }
+// Переиспользуем локальные окружности. На большой карте число колец зависит
+// от числа целей под прицелом, а не от количества существ на всей сцене.
+async function poolFor(s, targets, ids) {
+  const pool=s.pool;
+  if (!pool) return null;
+  if (pool.items.length<targets.length) {
+    const more=targets.slice(pool.items.length).map(t=>prim.circle({
+      x:t.x,y:t.y,r:s.DPI*.56,fill:pool.color,fo:0,stroke:pool.color,so:0,sw:s.DPI*.05,n:36,z:pool.z
+    }));
+    pool.items.push(...more);
+    const newIds=more.map(it=>it.id);
+    try { await OBR.scene.local.addItems(more); }
+    catch (err) { pool.items=pool.items.filter(i=>!newIds.includes(i.id)); throw err; }
+    if (S!==s || s.resolving) { await OBR.scene.local.deleteItems(newIds); return null; }
+    s.allIds.push(...newIds);
+  }
+  const changed=new Map();
+  for(let i=0;i<pool.items.length;i++){
+    const t=targets[i],id=pool.items[i].id;
+    const hover=t && t.id===s.hovId, picked=t && s.picked?.includes(t.id);
+    const sig=t ? t.id+':'+hover+':'+picked : '';
+    if (pool.prev[i]===sig) continue;
+    pool.prev[i]=sig;
+    ids.push(id);
+    changed.set(id,d=>{
+      if (t) {
+        d.position={x:t.x,y:t.y};
+        const k=(t.r||s.DPI/2)*2/s.DPI*(hover?1.08:1);
+        d.scale={x:k,y:k};
+      }
+      d.style.strokeOpacity=t ? .95 : 0;
+      d.style.fillOpacity=t?(picked ? .24 : .12):0;
+    });
+  }
+  return changed;
+}
+
 async function draw(p) {
+  if (S.resolving) return;
   const g = shape(p), s = S; s.last = g;
   const lit = new Set([...g.inside, ...(s.placed || []).flatMap(q => q.inside)].map(t => t.id)), ids = [...s.shapeIds];
   for (const [tid, rid] of s.rings) if (lit.has(tid) !== s.lit.has(tid)) ids.push(rid);
   s.lit = lit;
+  const pooled=s.pool && await poolFor(s,g.inside,ids);
+  if(S!==s || s.resolving) return;
   await OBR.scene.local.updateItems(ids, ds => {
     for (const d of ds) {
+      if(pooled?.has(d.id)){ pooled.get(d.id)(d);continue; }
       if (s.ringTok.has(d.id)) { const on = lit.has(s.ringTok.get(d.id)); d.style.strokeOpacity = on ? 0.95 : 0; d.style.fillOpacity = on ? 0.12 : 0; continue; }
       if (s.pipIdx && s.pipIdx.has(d.id)) {   // несколько точек (Метеоритный дождь): кружки-счётчик под прицелом
         const k = s.pipIdx.get(d.id), n = s.count;
@@ -127,8 +172,11 @@ async function drawPick(p, force) {
   s.lit = want; s.hovId = hovId;
   const okPoint = s.multi ? !!hov && !s.far.has(hov.id) : hov || s.allowPoint;
   const pk = [...s.picked];
+  const pooled=s.pool && await poolFor(s,[...want].map(id=>s.byId.get(id)),ids);
+  if(S!==s) return;
   await OBR.scene.local.updateItems(ids, ds => {
     for (const d of ds) {
+      if(pooled?.has(d.id)){ pooled.get(d.id)(d);continue; }
       if (s.ringTok.has(d.id)) {
         const t = s.ringTok.get(d.id), on = want.has(t), pk = s.picked.includes(t);
         d.style.strokeOpacity = on ? 0.95 : 0; d.style.fillOpacity = pk ? 0.22 : on ? 0.1 : 0;
@@ -175,8 +223,58 @@ const isRight = ev => !!ev && (ev.button === 2 || ev.buttons === 2 ||
   (ev.nativeEvent && (ev.nativeEvent.button === 2 || ev.nativeEvent.buttons === 2)));
 export const aiming = () => !!S;
 
+// Сначала показываем узор всем. Выбор результатов бросков остаётся локальным.
+// Ни одно имя из области не уходит в комнату до подтверждения.
+async function resolvePattern(s, p, enter=false) {
+  if (S!==s || s.firing) return;
+  if (!s.resolving) {
+    if (!p) return;
+    const g=shape(p);
+    s.resolving=g.inside;
+    s.marked=new Set();
+    s.firing=true;
+    try {
+      await s.onFire({pt:g.pt, targets:[]});
+      if (S!==s) return;
+      if (!g.inside.length) return cleanup();
+      const rings=ringsFor(s,g.inside,"#f8dfa7",Date.now()+1000);
+      for(const ring of rings) { ring.style.strokeOpacity=.72; ring.style.fillColor="#8861ff"; }
+      const drop=s.allIds;
+      await OBR.scene.local.deleteItems(drop);
+      if (S!==s) return;
+      const ringIds=rings.map(x=>x.id);
+      s.allIds=ringIds;
+      await OBR.scene.local.addItems(rings);
+      if (S!==s) return OBR.scene.local.deleteItems(ringIds);
+      note("Кликни по тем, кто провалил спасбросок Мдр. Enter или клик по пустому месту — готово. Esc — без меток.");
+    } catch (err) {
+      console.warn("[fx] pattern",err);
+      if (S===s) await cleanup();
+    } finally { s.firing=false; }
+    return;
+  }
+  const t=enter?null:tokAt(p);
+  if (t) {
+    if (!s.resolving.includes(t)) return note("Выбери цель внутри узора");
+    const on=!s.marked.has(t.id);
+    if (on) s.marked.add(t.id); else s.marked.delete(t.id);
+    await OBR.scene.local.updateItems([s.rings.get(t.id)], ds=>{
+      for (const d of ds) {
+        d.style.strokeColor=on?"#71fff7":"#f8dfa7"; d.style.strokeOpacity=on?1:.72;
+        d.style.fillOpacity=on ? .42 : 0;
+      }
+    });
+    return;
+  }
+  s.firing=true;
+  const targets=s.resolving.filter(t=>s.marked.has(t.id)).map(({id,name})=>({id,name}));
+  await cleanup();
+  if (targets.length) await s.onFire({targets, marksOnly:true});
+}
+
 async function fire(p) {
   if (!S) return;
+  if (S.cfg.resolveSaves) return resolvePattern(S,p);
   const g = shape(p || (S.last && S.last.pt) || S.C);
   const s = await cleanup();
   if (s) try { await s.onFire({ pt: { x: g.pt.x, y: g.pt.y }, targets: g.inside.map(t => ({ id: t.id, name: t.name })), tok: g.tok ? { id: g.tok.id, name: g.tok.name } : null }); } catch (e) { console.warn("[fx] aim fire", e); }
@@ -256,6 +354,11 @@ async function pickMulti(s, p, ev, enter) {
 async function firePick(p, ev, enter) {
   const s = S; if (!s) return;
   if (s.multi) return pickMulti(s, p, ev, enter);
+  if (s.A.compactAim && s.A.pick?.max===1 && !enter) {
+    const t=hovFrom(s,p,ev);
+    if(!t) return note("Выбери один токен");
+    s.picked=[t.id];return fireMulti(s);
+  }
   let hov = null;
   if (!enter) {
     const it = ev && ev.target;
@@ -296,10 +399,15 @@ async function arm(s, items, label, first) {
     onToolClick: (_, ev) => {
       if (isRight(ev)) { cancelAim(); return false; }
       if (s.kind !== "pick") s.free = !!(ev && ev.altKey);
-      s.kind === "pick" ? firePick(ev.pointerPosition, ev) : s.count ? place(ev.pointerPosition) : fire(ev.pointerPosition); return false;
+      if (S===s) {
+        const action=s.kind === "pick" ? firePick(ev.pointerPosition, ev) : s.count ? place(ev.pointerPosition) : fire(ev.pointerPosition);
+        action.catch(e=>console.warn("[fx] aim click",e));
+      }
+      return false;
     },
     onKeyDown: (_, ev) => {
       if (ev.key === "Escape") cancelAim();
+      else if (ev.key === "Enter" && s.resolving && S === s) resolvePattern(s,null,true).catch(e=>console.warn("[fx] saves",e));
       else if (ev.key === "Enter" && s.kind === "pick" && S === s) firePick(s.last && s.last.p, null, true);
       else if (ev.key === "Enter" && s.count && S === s) fireMany(s);
       else if (ev.key === "Backspace" && s.count && S === s) unplace();
@@ -338,7 +446,7 @@ export async function startAim({ A, cId, color = "#ff7a1a", isGM = false, attach
   const s = {
     kind: "area", A, cfg, DPI, onFire, toks, C: { ...C, id: noC ? null : cId }, attach: !!attach && cfg.shape !== "cone", snap: !!cfg.snap && cfg.shape !== "cone", free: false,
     L: (cfg.length || 15) / fpc * DPI, half: (cfg.angle ?? 53) / 2 * Math.PI / 180,
-    R: (cfg.radius || 20) / fpc * DPI, range: cfg.range && !noC ? cfg.range / fpc * DPI : 0, W: (cfg.line || 0) / fpc * DPI,
+    R: (cfg.shape==="square"?cfg.side/2:cfg.radius || 20) / fpc * DPI, range: cfg.range && !noC ? cfg.range / fpc * DPI : 0, W: (cfg.line || 0) / fpc * DPI,
     count: cfg.shape !== "cone" && cfg.count > 1 ? Math.round(cfg.count) : 0, placed: [],
     ui: {}, rings: new Map(), ringTok: new Map(), lit: new Set(), shapeIds: [], allIds: [],
   };
@@ -349,7 +457,9 @@ export async function startAim({ A, cId, color = "#ff7a1a", isGM = false, attach
   } else {
     if (s.range) items.push(prim.circle({ x: C.x, y: C.y, r: s.range, fill: color, fo: 0.025, stroke: color, so: 0.35, sw: DPI * 0.025, dash: [DPI * 0.2, DPI * 0.15], n: 96, z: z - 5 }));
     const ln = prim.poly({ x: C.x, y: C.y, pts: [{ x: 0, y: 0 }, { x: 1, y: 1 }], stroke: color, so: noC ? 0 : cfg.line ? 0.3 : 0.55, sw: cfg.line ? s.W : DPI * 0.025, dash: cfg.line ? [] : [DPI * 0.1, DPI * 0.08], closed: false, z: z - 1 });
-    const ar = prim.circle({ x: C.x, y: C.y, r: s.R, fill: color, fo: 0.16, stroke: color, so: 0.9, sw: DPI * 0.04, dash: [DPI * 0.15, DPI * 0.08], n: 72, z });
+    const ar = cfg.shape==="square" ? prim.poly({x:C.x,y:C.y,
+      pts:[{x:-s.R,y:-s.R},{x:s.R,y:-s.R},{x:s.R,y:s.R},{x:-s.R,y:s.R}],
+      fill:color,fo:.11,stroke:color,so:.96,sw:DPI*.035,z}) : prim.circle({ x: C.x, y: C.y, r: s.R, fill: color, fo: 0.16, stroke: color, so: 0.9, sw: DPI * 0.04, dash: [DPI * 0.15, DPI * 0.08], n: 72, z });
     const dt = prim.circle({ x: C.x, y: C.y, r: DPI * 0.08, fill: color, fo: 0.9, n: 12, z: z + 1 });
     s.ui.line = ln.id; s.ui.area = ar.id; s.ui.dot = dt.id; items.push(ln, ar, dt);
     if (s.count) {   // поставленные сферы (скрыты, пока не кликнули) и счётчик точек под прицелом
@@ -370,7 +480,9 @@ export async function startAim({ A, cId, color = "#ff7a1a", isGM = false, attach
     }
   }
   s.shapeIds = items.filter(i => [s.ui.wedge, s.ui.line, s.ui.area, s.ui.dot, s.ui.pin].includes(i.id) || (s.pipIdx && s.pipIdx.has(i.id))).map(i => i.id);
-  items.push(...ringsFor(s, toks, "#ff5a5a", z, cfg.shape === "cone" ? cId : null));
+  if (A.compactAim) s.pool={items:[],prev:[],color:"#ff826e",z:z+5};
+  else items.push(...ringsFor(s, toks, "#ff5a5a", z, cfg.shape === "cone" ? cId : null));
+  if (cfg.resolveSaves) note("Гипнотический узор · 30 × 30 фт. Клик по центру области, затем выбор проваливших спасбросок.");
   if (s.count) note(`${A.icon || "✨"} ${A.name}: кликни до ${s.count} точек удара · Enter — запустить сразу · Backspace — убрать последнюю · Esc — отмена`);
   await arm(s, items, s.count ? `${A.name}: клик — точка удара (до ${s.count}), Enter — запустить, Backspace — убрать последнюю (ПКМ / Esc — отмена)`
     : s.attach ? "Прицел: клик по токену — прикрепить, Alt+клик — в точку (ПКМ / Esc — отмена)"
@@ -418,7 +530,8 @@ export async function startPick({ A, beams, cId, color = "#b48cff", isGM = false
   }
   s.shapeIds = items.map(i => i.id);
   if (s.range) items.push(prim.circle({ x: C.x, y: C.y, r: s.range, fill: color, fo: 0.03, stroke: color, so: 0.4, sw: DPI * 0.025, dash: [DPI * 0.2, DPI * 0.15], n: 96, z: z - 5 }));
-  const rs = ringsFor(s, toks, color, z, null);
+  if (A.compactAim) s.pool={items:[],prev:[],color,z:z+5};
+  const rs = s.pool ? [] : ringsFor(s, toks, color, z, null);
   if (s.far) for (const r of rs) if (s.far.has(s.ringTok.get(r.id))) { r.style.strokeColor = "#8c8c8c"; r.style.fillColor = "#8c8c8c"; r.style.strokeDash = [DPI * 0.08, DPI * 0.08]; }
   items.push(...rs);
   const c0 = C || toks[0] || { x: 0, y: 0 };

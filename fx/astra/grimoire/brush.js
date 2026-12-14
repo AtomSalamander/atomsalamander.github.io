@@ -3,7 +3,10 @@ import { plate } from './plates.js';
 const sat=x=>Math.min(1,Math.max(0,x)), smooth=x=>{x=sat(x);return x*x*(3-2*x);};
 const two=(x,y)=>({x,y}),three=(x,y,z)=>({x,y,z});
 const deg=Math.PI/180;
-const defs={iris:[.7,1100],fetters:[.74,1120],mindSplit:[.74,1170],acidSpray:[1,740],spearFrost:[1.1,840],spearAcid:[.95,870],forceCatch:[1.1,440],burst:[1,700],area:[3,1400],implode:[1.1,800],shock:[1.5,700],debris:[1.5,1100],smoke:[1,2200],sigil:[1,1800],spiral:[1.3,1300],eldritchCharge:[.78,440],eldritchImpact:[1.,720]};
+const defs={
+ bardGrin:[1,920],bardChoir:[1,1480],bardLyre:[1,1260],bardDeflect:[1,550],
+ bardPurify:[1,1540],bardGale:[1,1060],bardGlass:[1,960],bardRose:[3,2880],
+ iris:[.7,1100],fetters:[.74,1120],mindSplit:[.74,1170],acidSpray:[1,740],spearFrost:[1.1,840],spearAcid:[.95,870],forceCatch:[1.1,440],burst:[1,700],area:[3,1400],implode:[1.1,800],shock:[1.5,700],debris:[1.5,1100],smoke:[1,2200],sigil:[1,1800],spiral:[1.3,1300],eldritchCharge:[.78,440],eldritchImpact:[1.,720]};
 // The effect rectangle and its center use world pixels. A standalone attached to a token is
 // moved by Owlbear; JS only animates uniforms, never overwrites the token-relative placement.
 export function brushes({buildEffect,spawn,dpi,anchor}){
@@ -20,6 +23,7 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  function radial(kind,c,o,d){const D=dpi(),[rad,dur0]=defs[kind],R=o.tokenSize?(c.r||D/2)*o.tokenSize:(o.radius||rad)*D,nd=o.duration||dur0;
   const n=Math.min(4,o.rings||2),gap=o.gap??.18,dur=kind==='shock'?nd*(1+gap*(n-1)):nd;
   let pad=1.37,b=[0,0,0],gain=o.opacity??1,center=c;
+  if(kind.startsWith('bard')) pad=kind==='bardRose'?1:1.22;
   switch(kind){case 'shock':b=[n,gap,(o.width||.05)*D/R];break;
    case 'burst':b=[Math.min(24,o.sparks??10),o.flash??1,0];break;
    case 'area':b=[o.opacity??.30,0,0];gain=1;break;
@@ -29,9 +33,27 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
    case 'spiral':b=[o.turns||2.5,(o.spin??540)*deg/(dur/1000),0];break;
    case 'eldritchImpact':b=[o.miss?1:0,0,(o.tokR||c.r||D/2)*.93/R];pad=1.62;break;}
   const it=item(kind,center,R,2*R*pad,2*R*pad,kind==='sigil'?{layer:'MOUNT',...o}:o,b,o.dir?two(o.dir.x,o.dir.y):two(1,0));
-  emit(it,dur,d,(p,t)=>phase(p,t,envelope(p)*gain));return 0;
+  if(kind==='bardRose') emit(it,dur,d,(p,t)=>phase(p,t,smooth(p/.075)*smooth((1-p)/.079)));
+  else emit(it,dur,d,(p,t)=>phase(p,t,envelope(p)*gain));return 0;
  }
  const cast=Object.fromEntries(Object.keys(defs).map(k=>[k,(c,o,d)=>radial(k,c,o,d)]));
+ // Bounded travelling staff, including on long diagonals. The trail is clipped at the source.
+ cast.bardFlight=(A,B,o,delay)=>{
+  const D=dpi(),R=D*.53,dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy);
+  if(L<1)return 0;
+  const dir=two(dx/L,dy/L),music=o.skin==='music',whisper=o.skin==='whisper';
+  const arc=music?-Math.min(D*.83,L*.19):0;
+  const ms=Math.min(1050,(music?420:whisper?360:185)+L/D*(music?55:whisper?57:37));
+  const w=2*R*(1.17+2.2*Math.abs(dir.x)),h=2*R*(1.17+2.2*Math.abs(dir.y));
+  const it=item(o.skin,A,R,w,h,o,[L/R,0,0],dir);
+  emit(it,ms+140,delay,(p,t)=>{
+   const u=sat(t*1000/ms),k=music?smooth(u):u;
+   const head=two(A.x+dx*k,A.y+dy*k+arc*Math.sin(Math.PI*k));
+   const center=two(head.x-dir.x*1.83*R,head.y-dir.y*1.83*R);
+   return {...phase(k,t,smooth(t/.065)*smooth((1.-p)*(ms+140)/155)),pos:position(center,w,h)};
+  });
+  return ms;
+ };
  for(const kind of ['rise','embers'])cast[kind]=(c,o,d)=>{
   const D=dpi(),R=Math.max(.28*D,(o.spread!=null?o.spread*D:(c.r||D*.5))*(kind==='rise'?.95:1.05)),H=(o.height||(kind==='rise'?1.4:1))*D;
   const it=item('drift',two(c.x,c.y-H*.48),R,2.4*R,H*1.38+.33*R,o,[Math.min(12,o.count||10),H/R,o.glyph==='+'?1:0]);
@@ -56,7 +78,14 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  function zoneItem(c,R,o){return item('domain',c,R,2.35*R,2.35*R,{...o,color:o.color||'#120c21',core:o.ripple||o.glow||'#9678c6',dark:o.color||'#070610'},[o.ripples?1:0,0,0]);}
  cast.gloom=(c,o,d)=>{const enter=o.grow||900,exit=o.fade||1500,dur=enter+(o.hold??5000)+exit;const it=zoneItem(c,(o.radius||3)*dpi(),o);emit(it,dur,d,(p,t)=>phase(.03+.97*smooth(p*dur/enter),t,smooth(p*dur/enter)*smooth((1-p)*dur/exit)*(o.opacity??1)));return 0;};
  function aura(p,c,tok,z){const D=dpi(),T=c.r||D/2;let kind=p.fx,R=T*(p.size||1.12),pos=c,b=[0,0,0],v=two(1,0),layer=p.layer,op=p.opacity??1,ratio=1.31;
-  switch(kind){case 'fetters':case 'faithVeil':case 'forceTrace':break;
+  switch(kind){
+   case 'bardTrance':case 'bardNote':{
+    const note=kind==='bardNote';
+    R=Math.max(T*.36,D*.164);pos=two(c.x+(note?.78:0)*T,c.y-(note?.89:1.12)*T);
+    ratio=1.14;break;
+   }
+   case 'bardWings':R=T*.93;pos=two(c.x,c.y+.83*T);ratio=1.05;break;
+   case 'fetters':case 'faithVeil':case 'forceTrace':break;
    case 'arcs':R=T*(p.radius||1.1);b=[Math.max(3,p.count||5),p.width||.03,p.rate||1];break;
    case 'plates':kind='mineral';R=T*((p.radius||.95)+.5*(p.width||.2));b=[p.count||8,T*(p.width||.2)/(2*R),(p.spin??4)*deg];ratio=1.56;break;
    case 'dome':b=[p.cells||3.4,p.fill??.13,0];break;
@@ -69,6 +98,19 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
   }
   const it=item(kind,pos,R,2*ratio*R,2*ratio*R,{...p,z,layer,attach:tok},b,v);return {it,f:(t,P)=>{const age=Math.max(0,t-(p.delay||0));P.set(it.id,phase(1,age,op*smooth(age/.49)*(.94+.06*Math.sin(age*2.1))));}};
  }
+ function mirrors(p,c,tok,z,count=3){
+  const R=c.r||dpi()/2,side=R*3.98;
+  const it=item('bardMirrors',c,R,side,side,{...p,z,attach:tok,layer:'POST_PROCESS'},[0,0,0],two(count,1));
+  let prev=count,changed=-1,last=0;
+  return {it,set(next){
+    if(count===next)return;
+    prev=count;count=next;changed=last;
+   },f(t,P){
+    last=t;
+    const k=sat((t-changed)/.49);
+    P.set(it.id,{...phase(count,t,smooth(t/.34)),axis:two(k===1?count:prev,k)});
+   }};
+ }
  // Tail in a moving tangent frame. Weapon silhouettes stay vector-sharp at every zoom.
  function flight(A,B,o,d,shapes){const D=dpi(),dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1,dur=Math.max(180,L/D/(o.speed||14)*1000),arc=(o.arc||0)*D,nx=-dy/L,ny=dx/L;
   const R=D*(o.size||.3)/2,tail=o.fivefold?12:Math.min(12,Math.max(2.6,(o.trail??6)*.82+(o.ribbons?.length||0))),side=2*R*(tail+1.3),stick=o.stick||0,total=dur+Math.max(stick,170);
@@ -80,5 +122,5 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
    for(const q of polys)P.set(q.it.id,{x:c.x,y:c.y,r:rot,fo:q.fo*alpha,so:q.so*alpha});
   }});return dur;
  }
- return {cast,item,phase,emit,zoneItem,aura,flight,pathItem};
+ return {cast,item,phase,emit,zoneItem,aura,flight,pathItem,mirrors};
 }

@@ -220,7 +220,8 @@ async function cast(saved = false, use) {
   const k = aimKind(A);
   if (use === "sel" || k === "self") return toast(`${A.icon || "✨"} ${A.name}`);
   const pn = A.pick ? picksOf(A, curSlot(A)) : 0;
-  toast(A.volley ? `🎯 ${beamLabel(curBeams(A))}: клик — назначить луч, Enter — распределить остальные по отмеченным целям` : A.pick ? `🎯 Отметь до ${pn} ${targetsWord(pn)} кликом · Enter — применить · Esc — отмена` : k === "area" && A.area.count > 1 ? `🎯 Кликни до ${A.area.count} точек удара · Enter — запустить сразу · Backspace — убрать · Esc — отмена` : k === "area" ? "🎯 Наведи на карте и кликни · Esc — отмена" : `🎯 Кликни по ${k === "dir" ? "цели или месту" : "токену"} · Shift — несколько · Esc — отмена`);
+  if (A.area?.resolveSaves) toast("Клик — узор. Затем отметь проваливших спасбросок и нажми Enter.");
+  else toast(A.volley ? `🎯 ${beamLabel(curBeams(A))}: клик — назначить луч, Enter — распределить остальные по отмеченным целям` : A.pick ? `🎯 Отметь до ${pn} ${targetsWord(pn)} кликом · Enter — применить · Esc — отмена` : k === "area" && A.area.count > 1 ? `🎯 Кликни до ${A.area.count} точек удара · Enter — запустить сразу · Backspace — убрать · Esc — отмена` : k === "area" ? "🎯 Наведи на карте и кликни · Esc — отмена" : `🎯 Кликни по ${k === "dir" ? "цели или месту" : "токену"} · Shift — несколько · Esc — отмена`);
   if (!pinned) { try { await OBR.action.close(); } catch (e) {} }
 }
 $("go").onclick = () => cast(false);
@@ -245,8 +246,12 @@ function drawActive() {
     const where = e.pt ? (e.tok ? `📎 ${esc(e.tn)} · сфера ${esc(e.rr)} фт` : "📍 сфера " + esc(e.rr) + " фт") : esc(e.tn);
     const att = isGM && e.pt && A.zone && A.attachable
       ? `<button class="rd" data-at="${esc(e.id)}" data-on="${e.tok ? 1 : 0}" title="${e.tok ? "Открепить — оставить там, где сейчас токен" : "Прикрепить к выделенному токену"}">${e.tok ? "📍" : "📎"}</button>` : "";
-    return `<div class="fx"><div><b>${esc(A.icon || "✨")} ${esc(A.name)}${e.el && ELEMENTS[e.el] ? " · " + esc(ELEMENTS[e.el].name) : ""}</b> → ${where}<small>${esc(untilText(e))}</small></div>${isGM && e.pt ? rdBtns(e, A) : ""}${att}${canEnd(e, allow, isGM) ? `<button data-id="${esc(e.id)}" title="Снять">✕</button>` : ""}</div>`;
+    const mirror = e.a === "mirror-image";
+    const minus = mirror && canEnd(e, allow, isGM) ? `<button class="rd" data-break="${esc(e.id)}" title="Разбить одно отражение">−1</button>` : "";
+    return `<div class="fx"><div><b>${esc(A.icon || "✨")} ${esc(A.name)}${e.el && ELEMENTS[e.el] ? " · " + esc(ELEMENTS[e.el].name) : ""}</b> → ${where}${mirror ? " · " + esc(e.copies ?? 3) + "/3" : ""}<small>${esc(untilText(e))}</small></div>${isGM && e.pt ? rdBtns(e, A) : ""}${att}${minus}${canEnd(e, allow, isGM) ? `<button data-id="${esc(e.id)}" title="Снять">✕</button>` : ""}</div>`;
   }).join("") : `<div class="empty">Нет активных эффектов</div>`;
+  $("act").querySelectorAll("button[data-break]").forEach(b => b.onclick = () =>
+    OBR.broadcast.sendMessage(CH, {op:"breakMirror", id:b.dataset.break}, {destination:isGM ? "LOCAL" : "REMOTE"}));
   $("act").querySelectorAll("button[data-rd]").forEach(b => b.onclick = () => OBR.broadcast.sendMessage(CH, { op: "rad", id: b.dataset.rd, d: +b.dataset.d }, { destination: "LOCAL" }));
   $("act").querySelectorAll("button[data-at]").forEach(b => b.onclick = async () => {
     let tok = null;

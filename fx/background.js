@@ -6,6 +6,7 @@
 //  • у мастера — следит за трекером инициативы и снимает эффекты, когда наступает нужный ход.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { NS, STATE, INIT, CH, ALLOW, SEL, LOOP, normState, canEnd } from "./const.js";
+import { addEffects, breakMirror } from "./bard.js";
 import { beamCount } from "./volley.js";
 import { ABIL, paint, aimKind, radOf, sized, upcasted } from "./abilities.js";
 import { play, startAura, startZone, stopAura, stopAll, label, tokens, grid, loopFlash, loopMark, LOOP_PEAK } from "./engine.js";
@@ -50,6 +51,7 @@ async function doSync() {
   const quick = new Set();
   for (const [id, r] of rendered) {
     const w = want.get(id);
+    if (r.mirrors && w?.tok === r.tok) r.mirrors.set(w.copies ?? 3);
     if (!w || w.tok !== r.tok || (r.pt && w.rr !== r.rr)) { if (w && r.pt) quick.add(id); stopAura(r); rendered.delete(id); }
   }
   // зоны (Тьма) — в точке или прикреплённые к токену (e.tok), висят до снятия
@@ -77,7 +79,7 @@ async function doSync() {
     const h = hold.get(e.id);
     if (h && h > Date.now()) { setTimeout(sync, h - Date.now() + 20); continue; }
     hold.delete(e.id);
-    try { rendered.set(e.id, await startAura(paint(ABIL[e.a], e.el).aura, e.tok, e.a, e.el)); } catch (err) { console.warn("[fx] aura", err); }
+    try { rendered.set(e.id, await startAura(paint(ABIL[e.a], e.el).aura, e.tok, e.a, e.el, e.copies)); } catch (err) { console.warn("[fx] aura", err); }
   }
 }
 
@@ -249,7 +251,9 @@ async function onCast(m) {
   const color = (P.cast || []).map(x => x.color).find(x => typeof x === "string" && x[0] === "#") || "#b48cff";
   const save = m.v === "save";
 
-  const fireWith = async ({ pt, pts, targets, asPoint, tok }) => {
+  const genAtAim = sceneGeneration;
+  const fireWith = async ({ pt, pts, targets, asPoint, tok, marksOnly }) => {
+    if (genAtAim!==sceneGeneration || !ready || (!isGM && !allow.has(A.id))) return;
     if (A.requiresCaster) {
       targets = targets.filter(t => t.id !== c.id);
       if (!targets.length) return note("Выбери другую цель, не заклинателя");
@@ -265,8 +269,8 @@ async function onCast(m) {
       list.push({ id: z, a: A.id, tok: on ? on.id : null, pt: { x: pt.x, y: pt.y }, rr: rad || A.area.radius, tn: on ? on.name : "точка", w: null, m: "x", n: 1, k: 0 });
     }
     const msg = { op: "play", a: A.id, beams, v: m.v, c: c ? c.id : null, t: targets.map(t => t.id), pt: pt || undefined, pts: pts && pts.length ? pts : undefined, pa: asPoint ? 1 : undefined, el: m.el, e, rad: rad || undefined, z };
-    await OBR.broadcast.sendMessage(CH, msg, { destination: "REMOTE" });
-    const played = onPlay(msg);
+    if (!marksOnly) await OBR.broadcast.sendMessage(CH, msg, { destination: "REMOTE" });
+    const played = marksOnly ? Promise.resolve({}) : onPlay(msg);
     if (A.teleport && pt && c && !save) {
       const deferAura = A.id === 'shadow-step' && list.length > 0, gen = sceneGeneration;
       const landing = teleportTo(c.id, pt, A.teleportDelay || 0, deferAura).catch(err => { console.warn('[fx] teleport', err); return null; });
@@ -280,7 +284,7 @@ async function onCast(m) {
     }
     if (A.pull && c && !save) played.then(h => pullTokens(c.id, targets.map(t => t.id), A.pull, h || {}, A.pullDelay || 0)).catch(e => console.warn("[fx] pull", e));
     if (list.length) {
-      if (isGM) mutate(s => { s.e.push(...list); return s; });
+      if (isGM) mutate(s => addEffects(s, list));
       else await OBR.broadcast.sendMessage(CH, { op: "add", list }, { destination: "REMOTE" });
     }
     if (lost.length) note(`${A.icon || "✨"} ${A.name}: не нашёл в инициативе ${[...new Set(lost)].join(", ")}`);
@@ -294,7 +298,7 @@ async function onCast(m) {
     if (kind === "area") {
       if (!c && !(A.area && A.area.free)) return note(`Сначала выбери заклинателя: выдели свой токен и нажми ${KEY_CASTER}`);   // area.free — можно и без него
       const attach = !!(A.zone && A.attachable) && m.att !== false;   // клик по токену — прикрепить зону к нему
-      await startAim({ A: sized(A, m.rad), cId: c ? c.id : null, color, isGM, attach, onFire: ({ pt, pts, targets, tok }) => fireWith({ pt, pts, targets, tok: attach ? tok : null }) });
+      await startAim({ A: sized(A, m.rad), cId: c ? c.id : null, color, isGM, attach, onFire: ({ pt, pts, targets, tok, marksOnly }) => fireWith({ pt, pts, targets, marksOnly, tok: attach ? tok : null }) });
       return;
     }
     if (m.use === "sel") {
@@ -403,7 +407,7 @@ OBR.onReady(async () => {
   const setParty = ps => { roles.clear(); for (const p of ps || []) roles.set(p.connectionId, p.role); };
   try { setParty(await OBR.party.getPlayers()); OBR.party.onChange(setParty); } catch (e) {}
   ready = await OBR.scene.isReady();
-  OBR.scene.onReadyChange(r => { ready = r; if(!r){sceneGeneration++;stopAll();rendered.clear();} sync(); });
+  OBR.scene.onReadyChange(r => { ready = r; if(!r){sceneGeneration++;void cancelAim();stopAll();rendered.clear();} sync(); });
   window.addEventListener("pagehide",stopAll,{once:true});
 
   OBR.broadcast.onMessage(CH, async ev => {
@@ -420,7 +424,13 @@ OBR.onReady(async () => {
     else if (m.op === "rmb") { if (!ev.connectionId || !myConn || ev.connectionId === myConn) onRmb(m); }
     else if (isGM && m.op === "add" && Array.isArray(m.list)) {
       const list = fromPlayer(ev) ? m.list.filter(x => x && allow.has(x.a)) : m.list;
-      if (list.length) mutate(s => { s.e.push(...list); return s; });
+      if (list.length) mutate(s => addEffects(s, list));
+    } else if (isGM && m.op === "breakMirror") {
+      const byGM = !fromPlayer(ev);
+      mutate(s => {
+        const e = s.e.find(x=>x.id===m.id);
+        return e && canEnd(e,allow,byGM) ? breakMirror(s,m.id) : null;
+      });
     } else if (isGM && m.op === "del" && Array.isArray(m.ids)) {
       // Игрок снимает только эффекты способностей, на которых мастер поставил галочку.
       const byGM = !fromPlayer(ev);
