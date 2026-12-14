@@ -72,34 +72,32 @@ html,body{background:transparent;overflow:hidden;font-family:Georgia,'Times New 
 .th-priestess>i.l,.th-priestess>i.r{top:50%;width:9px;height:9px;margin-top:-4.5px;transform:rotate(45deg);background:linear-gradient(135deg,#dcbcff,#7a35d0);border:1px solid var(--bz);box-shadow:0 0 8px var(--v)}
 .th-priestess>i.l{left:-6px}.th-priestess>i.r{right:-6px}
 
-/* Гуур'Дезх: корпус карманных часов (латунь), гипнотическая спираль бирюза/фиолет,
-   глаз покровителя-бехолдера сверху, шестерёнки по бокам, цепочка снизу */
-@property --gz{syntax:"<angle>";inherits:false;initial-value:0deg}
-.c.th-guurdezh{--br:#b8913e;--tl:#2fd0b8;--vi:#8a5cff;--gr:#9be15a;border:2px solid var(--br);border-radius:16px;
- background:radial-gradient(70% 140% at 108% 50%,#05060d 20%,transparent 75%),
-  repeating-conic-gradient(from var(--gz) at 22% 50%,rgba(34,160,150,.85) 0 18deg,rgba(18,40,60,.9) 18deg 36deg,rgba(110,70,210,.8) 36deg 54deg,rgba(18,40,60,.9) 54deg 72deg),#07101a;
- box-shadow:inset 0 0 0 1px rgba(232,200,120,.55),inset 0 0 18px rgba(47,208,184,.45);
- animation:gzSpin 9s linear infinite,gzGlow 3.6s ease-in-out infinite}
-@keyframes gzSpin{to{--gz:360deg}}
-@keyframes gzGlow{0%,100%{filter:drop-shadow(0 0 4px rgba(155,225,90,.4))}50%{filter:drop-shadow(0 0 12px rgba(155,225,90,.85))}}
-.c.th-guurdezh.on{border-color:#f0d58a;animation-duration:4s,1.8s;
- box-shadow:inset 0 0 0 1px #f3d58a,inset 0 0 22px rgba(47,208,184,.75),0 0 24px rgba(138,92,255,.6)}
-.c.th-guurdezh b{color:#f6dd96;font-size:24px;text-shadow:0 0 10px var(--tl),0 1px 0 #3a2a0a}
-.c.th-guurdezh span{font:italic 600 13px/1.2 Georgia,serif;color:#cfeee6;letter-spacing:.03em;text-shadow:0 1px 3px #000}
-.c.th-guurdezh.on span{color:#fff}
-.c.th-guurdezh>u.t{display:none}
-.c.th-guurdezh>u.b{left:10px;right:10px;bottom:-8px;height:7px;
- background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7'%3E%3Cellipse cx='4' cy='3.5' rx='4' ry='2.2' fill='none' stroke='%23c9a24e' stroke-width='1.2'/%3E%3C/svg%3E") repeat-x}
-.c.th-guurdezh>i.m{left:50%;top:-8px;width:22px;height:13px;margin-left:-11px;border-radius:50%;border:2px solid var(--br);
- background:radial-gradient(circle at 50% 50%,#eaffb0 0 22%,var(--gr) 45%,#1d3a12 100%);box-shadow:0 0 10px var(--gr)}
-.c.th-guurdezh>i.m::after{content:"";position:absolute;left:50%;top:1px;width:3px;height:7px;margin-left:-1.5px;border-radius:50%;background:#0a0f08}
-.c.th-guurdezh>i.m::before{content:"";position:absolute;left:-18px;right:-18px;top:-4px;height:12px;z-index:-1;
- background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='12' viewBox='0 0 62 12'%3E%3Cg fill='none' stroke='%232fd0b8' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M18 8C12 8 9 4 6 5C3 6 4 9 7 8'/%3E%3Cpath d='M44 8C50 8 53 4 56 5C59 6 58 9 55 8'/%3E%3C/g%3E%3Ccircle cx='7' cy='8' r='1.6' fill='%239be15a'/%3E%3Ccircle cx='55' cy='8' r='1.6' fill='%239be15a'/%3E%3C/svg%3E") no-repeat center/100% 100%}
-.c.th-guurdezh>i.l,.c.th-guurdezh>i.r{top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;
- background:radial-gradient(circle,#07101a 0 22%,transparent 24%),repeating-conic-gradient(var(--br) 0 14deg,transparent 14deg 30deg);
- filter:drop-shadow(0 0 3px rgba(47,208,184,.8));animation:gzGear 6s linear infinite}
-.c.th-guurdezh>i.l{left:-9px}.c.th-guurdezh>i.r{right:-9px;animation-direction:reverse}
-@keyframes gzGear{to{transform:rotate(360deg)}}
+/* Карманные часы Гуур’Дэжа. Одна векторная миниатюра на ячейку. */
+.c.th-guurdezh,.c.th-guurdezh.on{
+ min-width:150px;height:64px;padding:5px 10px 9px 61px;
+ border:0;background:none;box-shadow:none;isolation:isolate;
+ display:flex;flex-direction:column;justify-content:center;align-items:stretch}
+.c.th-guurdezh>b{position:relative;font:700 26px/28px Georgia,serif;color:#fff4cd;
+ text-shadow:0 2px 2px #140c21,0 0 8px #f7a5459c;font-variant-numeric:tabular-nums}
+.c.th-guurdezh>span{position:relative;font:600 13px/18px Georgia,serif;color:#c1ede5;text-shadow:0 1px 3px #020415}
+.c.th-guurdezh.on>span{color:#fff3ce}
+.c.th-guurdezh svg{pointer-events:none;position:absolute;inset:0;overflow:visible;width:100%;height:100%;z-index:-1}
+.th-guurdezh .gz-lens,.th-guurdezh .gz-tick,.th-guurdezh .gz-sweep{transform-origin:32px 32px}
+.th-guurdezh .gz-tick{animation:gz-clock 30s steps(60) infinite}
+.th-guurdezh .gz-lens{animation:gz-clock 15s linear reverse infinite}
+.th-guurdezh .gz-sweep{animation:gz-clock 6s linear infinite}
+.th-guurdezh .gz-lid{transform-origin:32px 32px;animation:gz-blink 6.7s ease-in-out infinite}
+.th-guurdezh .gz-iris{animation:gz-look 7s ease-in-out infinite}
+.th-guurdezh .gz-bright{opacity:.22}
+.th-guurdezh.on .gz-bright{animation:gz-light 3.2s ease-in-out infinite}
+.th-guurdezh.on .gz-lens{animation-duration:7.5s}
+.th-guurdezh.on .gz-sweep{animation-duration:3.5s}
+.th-guurdezh.done:not(.on) svg *{animation-play-state:paused}
+@keyframes gz-clock{to{transform:rotate(360deg)}}
+@keyframes gz-blink{0%,53%,56%,94%,98%,100%{transform:scaleY(1)}54.5%,95.5%{transform:scaleY(.04)}}
+@keyframes gz-look{0%,11%,48%,60%,100%{transform:translate(0)}15%,38%{transform:translate(4px,1px)}64%,83%{transform:translate(-3px,-1px)}}
+@keyframes gz-light{0%,100%{opacity:.6}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.c.th-guurdezh svg *{animation:none!important}.c.th-guurdezh.on .gz-bright{opacity:1}}
 
 /* Действие логова: обычный вид (без темы) */
 .c.lair{min-width:96px;border-color:rgba(143,123,214,.5);border-top:3px solid #8f7bd6;background:linear-gradient(165deg,rgba(26,16,52,.94),rgba(8,6,18,.96))}
@@ -368,11 +366,55 @@ function center(){
 }
 function marquee(){document.querySelectorAll("#tr .c>span").forEach(sp=>{const d=Math.ceil(sp.scrollWidth-sp.clientWidth);
   if(d>2){sp.classList.add("mq");sp.innerHTML=`<em style="--d:${d+6}px;animation-duration:${(d/22+3.2).toFixed(1)}s">${sp.innerHTML}</em>`}})}
+// Карманные часы. У копий на ленте независимые градиенты и маски.
+function guurFace(index){
+ const id='gz'+index+'-';
+ const repeat=(n,art)=>Array.from({length:n},(_,i)=>'<g transform="rotate('+(360*i/n)+' 32 32)">'+art+'</g>').join('');
+ const svg=`<svg viewBox="0 0 150 64" aria-hidden="true" focusable="false">
+ <defs>
+ <linearGradient id="!br" x1="0" x2=".28" y1="0" y2="1">
+ <stop stop-color="#fff5a9"/><stop offset=".18" stop-color="#c08539"/><stop offset=".37" stop-color="#6e361b"/><stop offset=".54" stop-color="#faca74"/><stop offset=".66" stop-color="#fff2b0"/><stop offset=".8" stop-color="#a86227"/><stop offset="1" stop-color="#f8d888"/></linearGradient>
+ <radialGradient id="!sky" cx=".1" cy=".35" r=".95"><stop stop-color="#20827c"/><stop offset=".42" stop-color="#113838"/><stop offset=".72" stop-color="#071424"/><stop offset="1" stop-color="#32154c"/></radialGradient>
+ <radialGradient id="!glass" cx=".38" cy=".19" r=".8"><stop stop-color="#ac88ff"/><stop offset=".26" stop-color="#483387"/><stop offset=".55" stop-color="#1b1446"/><stop offset=".84" stop-color="#0e5969"/><stop offset="1" stop-color="#041425"/></radialGradient>
+ <radialGradient id="!stone"><stop stop-color="white"/><stop offset=".55" stop-color="#ebffa0"/><stop offset=".78" stop-color="#8ef77e"/><stop offset="1" stop-color="#09756a"/></radialGradient>
+ <radialGradient id="!glow"><stop stop-color="#caffe7"/><stop offset=".36" stop-color="#1affdf" stop-opacity=".73"/><stop offset="1" stop-color="#04ffe0" stop-opacity="0"/></radialGradient>
+ <path id="!almond" d="M14 32Q32 13 50 32Q32 51 14 32Z"/>
+ <clipPath id="!mask"><use href="#!almond"/></clipPath>
+ </defs>
+ <g class="gz-bright"><ellipse cx="92" cy="32" rx="72" ry="39" fill="url(#!glow)"/><circle cx="32" cy="32" r="39" fill="url(#!glow)"/></g>
+ <path d="M31 3H134L148 16V48L134 61H31Z" fill="#060815" stroke="#351c16" stroke-width="4"/>
+ <path d="M31 3H134L148 16V48L134 61H31Z" fill="url(#!sky)" stroke="url(#!br)" stroke-width="2.5"/>
+ <path d="M37 6H132L145 18V46L132 58H37" stroke="#fdd888" stroke-width=".6" fill="none"/>
+ <path d="M46 9Q67 7 77 17Q69 6 80 6H55M46 55Q67 57 77 47Q69 58 80 58H55M121 6Q135 7 141 24Q140 9 121 6M121 58Q135 57 141 40Q140 55 121 58" fill="url(#!br)"/>
+ <g fill="#eabb69"><path d="M80 9H96L100 6L104 9H120L102 10L100 12L98 10ZM80 56H96L100 54L104 56H120L102 57L100 59L98 57Z"/><path d="M141 32l5-8 5 8-5 8Z"/></g>
+ <g class="gz-bright" fill="#97fff3"><path d="M143 32l3-6 3 6-3 6Z"/><circle cx="146" cy="32" r="12" fill="url(#!glow)"/><path d="M70 18l1 4 4 1-4 1-1 4-1-4-4-1 4-1ZM129 14l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/></g>
+ <circle cx="32" cy="32" r="31.8" fill="url(#!br)" stroke="#371d19" stroke-width="1.5"/>
+ <circle cx="32" cy="32" r="29" fill="#100e20" stroke="#693b1a"/>
+ <circle cx="32" cy="32" r="26.8" fill="none" stroke="#e8b967" stroke-width="2.6" stroke-dasharray=".65 2.156"/>
+ ${repeat(12,'<path d="M30 3L32 8L34 3Z" fill="#ffdd93"/>')}
+ <circle cx="32" cy="32" r="23.6" fill="url(#!glass)" stroke="url(#!br)" stroke-width="1.4"/>
+ <g class="gz-lens">${repeat(6,'<path d="M32 10Q54 22 32 32Q50 21 32 10" fill="#79ffec"/><path d="M43 13Q52 32 32 32Q50 30 43 13" fill="#ce95ff"/>')}</g>
+ <g class="gz-tick"><path d="M32 4L34 11L32 29L30 11Z" fill="#ffd27e" stroke="#512920" stroke-width=".6"/></g>
+ <g class="gz-lid">
+ <use href="#!almond" fill="#042330" stroke="#311523" stroke-width="4"/>
+ <use href="#!almond" fill="#24dcca" stroke="url(#!br)" stroke-width="2"/>
+ <g clip-path="url(#!mask)"><g class="gz-iris">
+ <circle cx="32" cy="32" r="10" fill="url(#!stone)" stroke="#043936"/>
+ ${repeat(16,'<path d="M31 22L32 26L33 22Z" fill="#184947" opacity=".65"/>')}
+ <path d="M32 22Q38 32 32 42Q26 32 32 22Z" fill="#080916"/><circle cx="34" cy="28" r="2" fill="white"/>
+ </g></g></g>
+ <path d="M13 31Q32 8 51 31Q32 14 13 31M13 33Q32 56 51 33Q32 50 13 33" fill="url(#!br)"/>
+ <path d="M14 22A21 21 0 0 1 43 14Q23 14 14 22" fill="#fff" opacity=".42"/>
+ <g class="gz-bright"><g class="gz-sweep"><path d="M10 15A28 28 0 0 1 32 4" fill="none" stroke="#8afff4" stroke-width="1.4"/><circle cx="32" cy="4" r="10" fill="url(#!glow)"/><path d="M32 -1L33 3L40 4L33 5L32 9L31 5L24 4L31 3Z" fill="white"/></g></g>
+ </svg>`;
+ return svg.replaceAll('!',id);
+}
 function draw(P){
   if(!P||!P.chips)return;
   const s=JSON.stringify(P);if(s===sig)return;sig=s;
-  $("tr").innerHTML=P.chips.map(c=>{
+  $("tr").innerHTML=P.chips.map((c,index)=>{
     const st=(c.on?" on":"")+(c.done?" done":""),th=(c.t==="boss"||c.t==="lair")&&THEMES.includes(c.h)?{theme:c.h}:null;
+    if(th?.theme==="guurdezh")return `<div class="c th th-guurdezh${st}">${guurFace(index)}<b>${esc(c.i)}</b><span>${esc(c.n)}</span></div>`;
     if(th)return `<div class="c th th-${th.theme}${st}"><u class="t"></u><u class="b"></u><i class="m"></i><i class="l"></i><i class="r"></i><b>${esc(c.i)}</b><span>${esc(c.n)}</span></div>`;
     const sk=(c.t==="player"||c.t==="ally")&&SKINS.includes(c.s)?c.s:"";   // у оформленной ячейки вместо значка типа — медальон
     return `<div class="c ${c.t}${sk?" pk pk-"+sk:""}${st}"${!sk&&c.t==="player"&&/^#[0-9a-f]{6}$/i.test(c.k||"")?` style="--t:${c.k}"`:""}><b>${esc(c.i)}</b><span>${sk?"":(TI[c.t]||"")+" "}${esc(c.n)}${c.c>1?" ×"+c.c:""}</span></div>`}).join("");

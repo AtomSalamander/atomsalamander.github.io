@@ -1,3 +1,6 @@
+import {keyLib,keyAuras} from './threshold-key.js';
+import {craft,clockLib,illustration} from './illuminations.js';
+import {paths,inlay,breath} from './paths.js';
 import {tempestBodies,tempestLib} from './tempest.js';
 import { bardBodies, bardLib } from './bard.js';
 import { occultBodies } from './occult.js';
@@ -110,21 +113,28 @@ const fireArea=`float g=.08+.92*(1.-pow(1.-sat(p/.42),2.3));float2 v=q/g;if(leng
  float f=grain(v,t);float n=cloud(v*4.2+float2(f*2.3,-t*.51));float rim=length(v)-(.84+.24*(n-.45));float shell=ridge(rim,.077);float gas=sat(.37+.96*(f-.37)+.84*(n-.46)+.28*shell-.40*p);float3 c=mix(float3(.26,.047,.044),dye,smoothstep(.12,.66,gas));c=mix(c,lit,smoothstep(.56,.92,gas));float density=(1.-smoothstep(-.14,.15,rim))*(.63+.37*n);
  return atop(coat(lit,shell*.42*smoothstep(.27,.65,f)),coat(c,density*min(.88,knobs.x*1.61)));`;
 const cache=new Map();
-export function plate(kind,school='prism'){
+export function plate(kind,school='prism',edition=false){
+ const electricBreath=edition&&kind==='cone'&&school==='electric';
+ const modern=edition&&(kind==='cone'?breath(school):keyAuras[kind]||illustration(kind,school)||paths[kind]);
+ const detail=electricBreath?discharge.cone:edition&&inlay[kind];
  const base=kind==='bolt'||kind==='beam'||kind==='tether'?'stream':kind;
  const seam=school==='threshold'&&['fault','burst','shock'].includes(kind);
  const electric=(school==='electric'&&Object.hasOwn(discharge,kind))||seam;
  // An accent is composited over the ordinary plate. Only particle-only plates have no base.
  const particles=kind==='spearAcid'||kind==='acidSpray'||(school==='acid'&&kind==='drift');
  const accent=(particles||school==='acid')&&dropLayers[kind];
- const body=particles?null:tempestBodies[kind]||bardBodies[kind]||spearBodies[kind]||wardBodies[kind]||(seam&&kind==='fault'?thresholdFault:electric?discharge[kind]:base==='area'&&school==='fire'?fireArea:bodies[base]);if(!body&&!accent)throw Error('Unknown Astra plate: '+kind);
- const type=accent?'acid':electric?school:body.includes('grain(')?school:'flat';const key=kind+':'+type;
+ const body=particles?null:modern||tempestBodies[kind]||bardBodies[kind]||spearBodies[kind]||wardBodies[kind]||(seam&&kind==='fault'?thresholdFault:electric?discharge[kind]:base==='area'&&school==='fire'?fireArea:bodies[base]);if(!body&&!accent)throw Error('Unknown Astra plate: '+kind);
+ const type=accent?'acid':electric?school:body.includes('grain(')?school:'flat';const key=kind+':'+type+(edition?'@'+school:'');
  if(!cache.has(key)){
   const wob=kind==='bolt'?'(.79*channel(u*18.+seed,t*6.)+.21*channel(u*41.+seed,t*8.))':kind==='tether'?'sin(13.*u-5.*t)':'(.16*sin(8.*u-3.*t))';
   const paint=body?'float4 paint(float2 q,float p,float t){float r=length(q),a=atan(q.y,q.x+.000001);'+body.replace('WOBBLE',wob).replace('RIBBON_COLOR',kind==='comet'&&type==='prism'?'(.60+.37*cos(float3(0.,2.1,4.2)+k*9.-t*2.6))':'mix(dye,lit,v)')+'}':'';
   const baseCall='paint(q,phase.x,phase.y)',dropCall='drops(q,phase.x,phase.y)';
-  const result=!accent?baseCall:particles?dropCall:'atop('+dropCall+','+baseCall+')';
+  const baseResult=!accent?baseCall:particles?dropCall:'atop('+dropCall+','+baseCall+')';
+  const result=detail?'lumen('+baseResult+'+detail(q,phase.x,phase.y))':baseResult;
+  const etched=detail?'float4 detail(float2 q,float p,float t){float r=length(q),a=atan(q.y,q.x+.00001);'+detail+'}':'';
+  // Fade against the nearest physical edge before leaving the effect surface.
+  const feather=edition?'float2 border=min(coord,size-coord);float opacity=smoothstep(1.05,max(2.4,min(size.x,size.y)*.055),min(border.x,border.y));':'float opacity=1.;';
   const bardHeader=(kind==='bardMirrors'?'uniform shader scene;uniform float3x3 modelView;':'')+(bardBodies[kind]?bardLib:'');
-  cache.set(key,lib+bardHeader+(tempestBodies[kind]?tempestLib:'')+(electric?dischargeLib(seam):'')+'\nfloat grain(float2 q,float t){'+(texture[type]||texture.prism)+'}\n'+paint+(accent?dropLib+'float4 drops(float2 q,float p,float t){'+accent+'}':'')+'\nhalf4 main(float2 coord){float2 q=(coord-size*.5)/unit;return half4('+result+'*clamp(phase.z,0.,1.));}');
+  cache.set(key,lib+(modern||detail?craft:'')+(edition?keyLib(kind):'')+(edition&&(kind==='trance'||kind==='pendulum')?clockLib:'')+bardHeader+(tempestBodies[kind]?tempestLib:'')+(electric?dischargeLib(seam):'')+etched+'\nfloat grain(float2 q,float t){'+(texture[type]||texture.prism)+'}\n'+paint+(accent?dropLib+'float4 drops(float2 q,float p,float t){'+accent+'}':'')+'\nhalf4 main(float2 coord){float2 q=(coord-size*.5)/unit;'+feather+'return half4('+result+'*opacity*clamp(phase.z,0.,1.));}');
  }return cache.get(key);
 }

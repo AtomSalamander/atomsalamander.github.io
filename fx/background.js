@@ -68,7 +68,7 @@ async function doSync() {
         if (!T) continue;
         at = T;
       }
-      const r = await startZone(ABIL[e.a].zone, at, (+e.rr || 15) / (await feetPerCell()), quick.has(e.id), e.tok || null);
+      const r = await startZone(ABIL[e.a].zone, at, (+e.rr || 15) / (await feetPerCell()), quick.has(e.id), e.tok || null, e.classic===true);
       r.rr = e.rr; rendered.set(e.id, r);
     } catch (err) { console.warn("[fx] zone", err); }
   }
@@ -80,7 +80,7 @@ async function doSync() {
     const h = hold.get(e.id);
     if (h && h > Date.now()) { setTimeout(sync, h - Date.now() + 20); continue; }
     hold.delete(e.id);
-    try { rendered.set(e.id, await startAura(paint(ABIL[e.a], e.el).aura, e.tok, e.a, e.el, e.copies)); } catch (err) { console.warn("[fx] aura", err); }
+    try { rendered.set(e.id, await startAura(paint(ABIL[e.a], e.el).aura, e.tok, e.a, e.el, e.copies, e.classic===true)); } catch (err) { console.warn("[fx] aura", err); }
   }
 }
 
@@ -270,6 +270,7 @@ async function onCast(m) {
       list.push({ id: z, a: A.id, tok: on ? on.id : null, pt: { x: pt.x, y: pt.y }, rr: rad || A.area.radius, tn: on ? on.name : "точка", w: null, m: "x", n: 1, k: 0 });
     }
     const msg = { op: "play", a: A.id, classic:original(A.id), beams, v: m.v, c: c ? c.id : null, t: targets.map(t => t.id), pt: pt || undefined, pts: pts && pts.length ? pts : undefined, pa: asPoint ? 1 : undefined, el: m.el, e, rad: rad || undefined, z };
+    if(msg.classic)for(const effect of list)effect.classic=true;
     if (!marksOnly) await OBR.broadcast.sendMessage(CH, msg, { destination: "REMOTE" });
     const played = marksOnly ? Promise.resolve({}) : onPlay(msg);
     if (A.teleport && pt && c && !save) {

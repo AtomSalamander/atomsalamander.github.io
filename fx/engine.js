@@ -4,6 +4,7 @@ import OBR, { buildEffect, buildCurve, buildImage } from "https://esm.sh/@owlbea
 import { drawVolley, beamCount } from "./volley.js";
 import { GLYPHS } from "./glyphs.js";
 
+import { arrange, regalia } from "./astra/repertoire.js";
 import { playTrial } from "./astra/trials.js";
 import { makeAstra } from "./astra/player.js";
 import { brushes } from "./astra/grimoire/brush.js";
@@ -182,7 +183,7 @@ function webGeom(R, n, m, sag = 0.84, seed = 1) {
 const FX = {
   ...brush.cast,
   projectile(A,B,o,delay){
-    const shape=SHAPES[o.shape], length=(o.length||(o.size||.3)*3)*DPI;
+    const shape=o.edition&&(o.fivefold||o.shape==="arrow")?null:SHAPES[o.shape], length=(o.length||(o.size||.3)*3)*DPI;
     const parts=shape?shape(length,o).map((v,k)=>({it:poly({x:A.x,y:A.y,pts:v.pts,fill:v.fill,stroke:v.stroke,sw:v.sw,fo:0,so:0,z:Date.now()+20+k}),fo:v.fo??1,so:v.stroke?1:0})):[];
     return brush.flight(A,B,o,delay,parts);
   },
@@ -200,13 +201,18 @@ const FX = {
     const dist = Math.hypot(B.x - A.x, B.y - A.y) || 1;
     const tFly = Math.max(650, dist / DPI / (o.speed || 7) * 1000);
     const total = tUp + tHold + stag * (n - 1) + tFly;
-    const ghosts = o.ghosts ?? 2, z = Date.now() + 40;
+    const ghosts = o.ghosts ?? 2, z = Date.now() + (o.edition?700:40);
     const L = word.map((ch, k) => {
       if (ch === " ") return { ch };
-      const sx = A.x + (k - (n - 1) / 2) * gap, sy = A.y - (A.r || DPI / 2) * (o.lift ?? 0.95) - (k % 2 ? 0.08 : 0) * DPI;   // lift — высота слова над токеном (в радиусах)
+      const sx = A.x + (k - (n - 1) / 2) * gap, sy = A.y - (A.r || DPI / 2) * (o.lift ?? (o.edition?1.36:.95)) - (o.edition?.04:k % 2?.08:0)*DPI;   // lift — высота слова над токеном (в радиусах)
       const bend = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.9) * DPI;
       const spin = (Math.random() * 2 - 1) * 260, ph = Math.random() * TAU;
       const mk = (fo, gz) => glyph({ ch, fs, x: A.x, y: A.y, color: o.color || "#ece8ff", stroke: o.stroke || "#1d1038", font: o.font, z: gz });
+      if(o.edition){
+        const main=mk(0,z+k+5);
+        Object.assign(main.style,{strokeColor:o.stroke||"#231638",strokeWidth:fs*.028});
+        return {ch,k,sx,sy,bend,spin,ph,main};
+      }
       const g = poly({ x: A.x, y: A.y, pts: starPts(fs * .66, 4, .22), fill: o.glow || "#a78bfa", fo: 0, n: 14, z: z + k * 10 });
       const main = mk(0, z + k * 10 + 5), gh = [];
       const sh = glyph({ ch, fs, x: A.x, y: A.y, color: o.stroke || "#1d1038", z: z + k * 10 + 4 });
@@ -222,7 +228,7 @@ const FX = {
           s: 0.25 + 0.75 * e, r: (1 - e) * l.spin * 0.4, o: c01(tm / (tUp * 0.5)), fly: 0 };
       }
       if (tm < f0) {    // висит над целью и дрожит — его «тянут»
-        const k2 = c01((tm - tUp) / (tHold + stag * l.k)), j = (1 + 2 * k2) * 0.025 * DPI;
+        const k2 = c01((tm - tUp) / (tHold + stag * l.k)), j = (1 + 2 * k2) * (o.edition?.005:.025) * DPI;
         return { x: l.sx + Math.sin(tm * 0.019 + l.ph) * j, y: l.sy + Math.cos(tm * 0.023 + l.ph) * j,
           s: 1 + 0.06 * Math.sin(tm * 0.02 + l.ph), r: Math.sin(tm * 0.03 + l.ph) * 8, o: 0.85 + 0.15 * Math.sin(tm * 0.05 + l.ph), fly: 0 };
       }
@@ -233,11 +239,28 @@ const FX = {
         s: 1 - 0.7 * e, r: l.spin * e, o: q < 0.8 ? 1 : 1 - (q - 0.8) / 0.2, fly: q > 0 && q < 1 ? 1 : 0, done: q >= 1 };
     };
     const items = [];
-    for (const l of L) items.push(l.g, ...l.gh, l.sh, l.main);
+    // A single calligraphic band shared by the entire word. Its letters keep their
+    // individual outlines and original flight times, including spaces in commands.
+    if(o.edition){
+      const width=n*gap+1.93*fs,height=2.14*fs;
+      const band=brush.item("cartouche",A,fs,width,height,
+       {...o,color:o.glow||"#c4a0ff",core:o.color,dark:o.stroke,z},[n*.39,0,0]);
+      const origin={x:A.x,y:A.y-(A.r||DPI/2)*(o.lift??1.36)-DPI*.04};
+      brush.emit(band,tUp+tHold+stag*n+150,delay,(p,t)=>{
+        const lift=out3(t*1000/tUp),release=c01((t*1000-tUp-tHold)/(stag*n+150));
+        const loc={x:A.x,y:A.y+(origin.y-A.y)*lift-Math.sin(lift*Math.PI)*DPI*.25};
+        return {...brush.phase(release,t,lift*(1-release)),pos:brush.position(loc,width,height)};
+      });
+    }
+    for (const l of L) if(o.edition)items.push(l.main);else items.push(l.g, ...l.gh, l.sh, l.main);
     spawn(delay, items, { dur: total + 40, f: (p, P) => {
       const tm = p * (total + 40);
       for (const l of L) {
         const c = at(l, tm), op = c.done ? 0 : c.o;
+        if(o.edition){
+          P.set(l.main.id,{x:c.x,y:c.y,s:c.s,r:c.r*(c.fly?.62:.35),fo:op,so:op*.93});
+          continue;
+        }
         P.set(l.main.id, { x: c.x, y: c.y, s: c.s, r: c.r, fo: op });
         P.set(l.sh.id, { x: c.x + fs * 0.05, y: c.y + fs * 0.06, s: c.s * 1.04, r: c.r, fo: op * 0.85 });
         P.set(l.g.id, { x: c.x, y: c.y, s: c.s * (1.1 + 0.15 * Math.sin(tm * 0.02 + l.ph)), fo: op * (c.fly ? 0.35 : 0.22) });
@@ -255,6 +278,7 @@ const FX = {
   // Опции: size (радиус корпуса, клетки), length (цепочка), swing (амплитуда, °), period (мс), side (1 справа / −1 слева),
   // color (золото), edge (обводка), face (циферблат), hands (стрелки), glow (цвет гипноза), glitch: true — иллюзия рассыпается.
   watch(c, o, delay) {
+    if(o.edition)return brush.pendulum(c,o,delay);
     const dur = o.duration || 2800, r = c.r || DPI / 2, sd = o.side ?? 1;
     const px = c.x + sd * r * (o.dx ?? 1.65), py = c.y - r * (o.dy ?? 1.5);
     const L = (o.length || 0.7) * DPI, R = (o.size || 0.2) * DPI, cy = L + R * 1.55;
@@ -315,6 +339,7 @@ const FX = {
   // wrapTime — мс обмотки, hold — мс натянутыми, fade — мс исчезновения, amp — размах изгибов (клетки),
   // retract: true — в конце нити втягиваются обратно в руку (иначе отрываются от руки и тают на цели)
   threads(A, B, o, delay) {
+    if(o.edition)return brush.filaments(A,B,o,delay);
     const n = o.count || 5, col = o.color || "#7c3aed", dark = o.dark || "#07030f", core = o.core || "#c4b5fd";
     const dx = B.x - A.x, dy = B.y - A.y, dist = Math.hypot(dx, dy) || 1, ux = dx / dist, uy = dy / dist, px = -uy, py = ux;
     const rA = A.r || DPI / 2, rB = B.r || DPI / 2, Rw = rB * (o.radius || 1.05), W = o.wrap ?? 0.9;
@@ -475,8 +500,13 @@ export async function play(A, cId, tIds = [], opt = {}) {
     if(stamp!==epoch)return hits;
     return playTrial(brush,A,C,T,pointOf(),DPI,Math.max(.01,Number(scale?.parsed?.multiplier)||5));
   }
-  for (const step of A.cast || []) {
+  const steps=arrange(A,opt.classic);
+  const feet=steps.some(s=>s.field||(s.fx==="seam"&&s.edition))?Math.max(.01,Number((await OBR.scene.grid.getScale().catch(()=>null))?.parsed?.multiplier)||5):5;
+  if(stamp!==epoch)return hits;
+  for (const step of steps) {
     const st={...step,finish:step.finish??finish(A.id,A.visualElement)};
+    if(st.field)st.radius=A.area.radius/feet;
+    if(st.fx==="seam" && st.edition && A.area?.line)st.veinLen=A.area.line/(2*feet);
     if (st.fx === "bardRose") {
       const scale = await OBR.scene.grid.getScale().catch(()=>null);
       if(stamp!==epoch)return hits;
@@ -559,15 +589,19 @@ export async function play(A, cId, tIds = [], opt = {}) {
 }
 
 // ── висящие эффекты (ауры), привязаны к токену и двигаются вместе с ним ──
-export async function startAura(parts, tok, abilityId, el, copies) {
+export async function startAura(parts, tok, abilityId, el, copies, classic=false) {
   let mirrors;
   const stamp=epoch;await Promise.all([grid(),calibrate()]);
   const T = (await tokens([tok]))[tok];
   if (!T) throw new Error("token not found");
   const items = [], fs = [], z = Date.now();
   const appear = t => c01(t / 0.5);
-  for (const raw of parts || []) {
+  const draws=regalia(parts,abilityId,classic) || [];
+  const keyLight=draws.some(part=>part.fx==='regalia' && (part.kind==='pinions'||part.kind==='current'));
+  const cell=keyLight ? Number((await OBR.scene.grid.getScale().catch(()=>null))?.parsed?.multiplier) : 5;
+  for (const raw of draws) {
     const p={...raw,finish:finish(abilityId,el)};
+    if(keyLight)p.halo=5*DPI/(cell>0?cell:5);
     const col = p.color || "#b48cff", per = p.period || 2, pu = p.pulse ?? 0.04, op = p.opacity, sp = p.spin || 0;
     const wave = t => Math.sin(t * TAU / per);
     const fl = t => 1 - (p.flicker || 0) * Math.pow(0.5 + 0.5 * Math.sin(t * 7.3 + Math.sin(t * 2.1) * 3), 4);   // «мерцание»
@@ -783,10 +817,10 @@ export async function startAura(parts, tok, abilityId, el, copies) {
 }
 // Зона в точке (Тьма): висит, пока её не снимут. Rc — радиус в клетках; quick — без «разливания» (смена радиуса)
 // tok — id токена: зона прикрепляется к нему и двигается вместе с ним (pt — его текущий центр)
-export async function startZone(p, pt, Rc, quick, tok) {
+export async function startZone(p, pt, Rc, quick, tok, classic=false) {
   const stamp=epoch;await Promise.all([grid(),calibrate()]);
   const R=Math.max(1,Rc*DPI),fade=p.fade||1400,enter=quick?350:(p.grow||900);
-  const c={x:+pt.x,y:+pt.y},it=brush.zoneItem(c,R,{...p,finish:p.ripples?'echo':'shade',attach:tok});
+  const c={x:+pt.x,y:+pt.y},it=brush.zoneItem(c,R,{...p,edition:!classic,finish:p.ripples?'echo':'shade',attach:tok});
   if(!await addTracked([it],stamp))throw Error('scene changed');
   const a={ids:[it.id],loop:true,t0:now(),f:(t,P)=>{const q=c01(t*1000/enter);const alpha=a.until==null?1:c01((a.until-now())/fade);
     P.set(it.id,brush.phase(.035+.965*out3(q),t,q*alpha*(p.opacity??.95)));}};anims.add(a);kick();return {tok:tok||null,pt:c,a,fade};
@@ -804,7 +838,7 @@ export function stopAll(){astra.stop();epoch++;queued=[];anims.clear();clearTime
 // Снимок позиций: короткая голубая «вспышка затвора» на каждом токене (pts: [{x,y,r}])
 export async function loopMark(pts=[],o={}){
  const stamp=epoch;await Promise.all([grid(),calibrate()]);if(stamp!==epoch)return;
- for(const q of pts.slice(0,80))brush.cast.sigil(q,{color:o.color||'#69caf3',finish:'ward',radius:q.r*1.17/DPI,duration:900,points:4,runes:8,spin:-36},0);
+ for(const q of pts.slice(0,80))brush.cast.figure(q,{kind:'imprint',edition:true,color:o.color||'#69caf3',finish:'ward',radius:(q.r||DPI/2)*1.17/DPI,duration:900,flash:150},0);
 }
 // Keep the logic-facing instant of the rewind opaque (the GM moves the tokens underneath).
 export const LOOP_PEAK=1500, LOOP_HOLD=260;
@@ -813,8 +847,8 @@ export async function loopFlash(moves=[],o={}){
  let c=moves[0]?.a||{x:0,y:0},w=DPI*32,h=DPI*20;
  try{const [W,H]=await Promise.all([OBR.viewport.getWidth(),OBR.viewport.getHeight()]);const [a,b]=await Promise.all([OBR.viewport.inverseTransformPoint({x:0,y:0}),OBR.viewport.inverseTransformPoint({x:W,y:H})]);c={x:(a.x+b.x)/2,y:(a.y+b.y)/2};w=Math.max(1,Math.abs(b.x-a.x));h=Math.max(1,Math.abs(b.y-a.y));}catch{}
  if(stamp!==epoch)return LOOP_PEAK;
- const opt={...o,color:o.color||'#70bcf3',core:'#ebfaff',finish:'ward'};
- const it=brush.item('dial',c,Math.min(w,h)*.30,w*1.15,h*1.15,{...opt,layer:'POINTER'});
+ const opt={...o,edition:true,color:o.color||'#70bcf3',core:'#ebfaff',finish:'ward'};
+ const it=brush.item('rewind',c,Math.min(w,h)*.30,w*1.15,h*1.15,{...opt,layer:'POINTER'});
  // All plates in the same acknowledged batch: the return value starts the GM timer.
  const routes=moves.slice(0,60).filter(m=>Math.hypot(m.b.x-m.a.x,m.b.y-m.a.y)>DPI*.2).map(m=>{const R=DPI*.040,L=Math.hypot(m.b.x-m.a.x,m.b.y-m.a.y);return brush.pathItem('beam',m.a,m.b,R,opt,[L/R,1,.8],5*R);});
  const items=[...routes,it];try{if(!await addTracked(items,stamp))return LOOP_PEAK;}catch(e){if(stamp!==epoch)return LOOP_PEAK;it.layer='ATTACHMENT';if(!await addTracked(items,stamp))return LOOP_PEAK;}

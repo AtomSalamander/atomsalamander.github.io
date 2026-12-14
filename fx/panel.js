@@ -3,7 +3,7 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
 import { STATE, INIT, CH, PANEL, ALLOW, SEL, LOOP, normState, canEnd } from "./const.js";
 import { ABILITIES, ABIL, ELEMENTS, elOf, aimKind, radOf, slotOf, picksOf, targetsWord } from "./abilities.js";
-import { trials, original, choose } from "./astra/trials.js";
+import { selectable, original, choose } from "./astra/trials.js";
 import { beamCount, beamLabel } from "./volley.js";
 import { untilText } from "./turns.js";
 import { addSlot, openBar, closeBar, loadBar } from "./barctl.js";
@@ -100,7 +100,7 @@ function pick(id) {
   const A = ABIL[id];
   $("opts").hidden = !A;
   if (!A) return drawList();
-  $("trialRow").style.display=trials.includes(id)?"":"none";
+  $("trialRow").style.display=selectable.includes(id)?"":"none";
   $("trial").value=original(id)?"classic":"new";
   const u = A.until || { who: "target", when: "x" };
   const n = u.n ?? 1;

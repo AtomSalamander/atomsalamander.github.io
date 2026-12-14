@@ -1,11 +1,12 @@
-// Alternate score for three existing catalogue entries. No new ids or permissions.
+import { repertoire } from './repertoire.js';
 export const trials=['fireball','lightning-bolt','meteor-swarm-astra'];
+export const selectable=[...trials,...repertoire];
 const pref=id=>'dndfx_original_'+id;
 export function original(id){
- try{return trials.includes(id)&&localStorage.getItem(pref(id))==='1';}catch{return false;}
+ try{return selectable.includes(id)&&localStorage.getItem(pref(id))==='1';}catch{return false;}
 }
 export function choose(id,classic){
- if(trials.includes(id))localStorage.setItem(pref(id),classic?'1':'0');
+ if(selectable.includes(id))localStorage.setItem(pref(id),classic?'1':'0');
 }
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 export function playTrial(b,A,C,T,pt,D,feet){

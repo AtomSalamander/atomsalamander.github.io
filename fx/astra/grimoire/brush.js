@@ -13,7 +13,7 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  function position(c,w,h){const a=anchor();return two(c.x+(a.x-.5)*w,c.y+(a.y-.5)*h);}
  function item(kind,c,unit,w,h,o={},knobs=[0,0,0],axis=two(1,0)){
   const uniforms={phase:three(0,0,0),unit,...colors(o),knobs:three(...knobs),axis,seed:Math.abs(Math.sin(c.x*.041+c.y*.017)*47.31)};
-  const it=buildEffect().effectType('STANDALONE').width(w).height(h).position(position(c,w,h)).sksl(plate(kind,o.finish)).uniforms(Object.entries(uniforms).map(([name,value])=>({name,value}))).build();
+  const it=buildEffect().effectType('STANDALONE').width(w).height(h).position(position(c,w,h)).sksl(plate(kind,o.finish,o.edition)).uniforms(Object.entries(uniforms).map(([name,value])=>({name,value}))).build();
   Object.assign(it,{name:'Астра · '+kind,layer:o.layer||'ATTACHMENT',zIndex:o.z??Date.now()+10,locked:true,disableHit:true,disableAutoZIndex:true});
   if(o.attach){it.attachedTo=o.attach;it.disableAttachmentBehavior=['SCALE','ROTATION','LOCKED'];}return it;
  }
@@ -75,10 +75,24 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
   const x=c.x+(o.miss?(Math.random()<.5?-1:1)*((c.r||D/2)+D*(o.side??.45)):0);const it=item(o.radiance?'benediction':'pillar',two(x,c.y-H*.5),W,6.8*W,H+3.3*W,o,[H/W,Math.min(.97,fall/dur),o.flames?1:0]);
   emit(it,dur,d,(p,t)=>phase(p,t,smooth(p/.055)*smooth((1-p)/(1-(o.hold??.60)))*(o.opacity??1)));return o.hitAt??fall;
  };
- function zoneItem(c,R,o){return item('domain',c,R,2.35*R,2.35*R,{...o,color:o.color||'#120c21',core:o.ripple||o.glow||'#9678c6',dark:o.color||'#070610'},[o.ripples?1:0,0,0]);}
+ function zoneItem(c,R,o){return item(o.edition?(o.ripples?"stillness":"umbraField"):"domain",c,R,2.35*R,2.35*R,{...o,color:o.color||'#120c21',core:o.ripple||o.glow||'#9678c6',dark:o.color||'#070610'},[o.ripples?1:0,0,0]);}
  cast.gloom=(c,o,d)=>{const enter=o.grow||900,exit=o.fade||1500,dur=enter+(o.hold??5000)+exit;const it=zoneItem(c,(o.radius||3)*dpi(),o);emit(it,dur,d,(p,t)=>phase(.03+.97*smooth(p*dur/enter),t,smooth(p*dur/enter)*smooth((1-p)*dur/exit)*(o.opacity??1)));return 0;};
  function aura(p,c,tok,z){const D=dpi(),T=c.r||D/2;let kind=p.fx,R=T*(p.size||1.12),pos=c,b=[0,0,0],v=two(1,0),layer=p.layer,op=p.opacity??1,ratio=1.31;
   switch(kind){
+   case 'regalia':{
+    kind=p.kind;ratio=1.64;R=T;
+    // Keep the landing ring's calibrated radius, even for an offset, scaled token.
+    if(kind==='ring'){const size=p.size||1;R=T*size;ratio/=size;b=[size,0,0];}
+    if(kind==='current'||kind==='pinions'){
+     // Dim light spreads five feet from the edge of the occupied space.
+     b[0]=1+(p.halo||D)/T;
+     ratio=Math.max(kind==='pinions'?4.02:1.75,1.14*b[0]);
+     layer='MOUNT';
+    }
+    if(kind==='lighthouse'){R=D*2;ratio=1.12;b=[T/R,0,0];}
+    if(kind==='dazed'||kind==='trance'||kind==='crown'||kind==='lettersLost'){ratio=1.07;pos=two(c.x,c.y-1.10*T);}
+    break;
+   }
    case 'bardTrance':case 'bardNote':{
     const note=kind==='bardNote';
     R=Math.max(T*.36,D*.164);pos=two(c.x+(note?.78:0)*T,c.y-(note?.89:1.12)*T);
@@ -113,14 +127,48 @@ export function brushes({buildEffect,spawn,dpi,anchor}){
  }
  // Tail in a moving tangent frame. Weapon silhouettes stay vector-sharp at every zoom.
  function flight(A,B,o,d,shapes){const D=dpi(),dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1,dur=Math.max(180,L/D/(o.speed||14)*1000),arc=(o.arc||0)*D,nx=-dy/L,ny=dx/L;
-  const R=D*(o.size||.3)/2,tail=o.fivefold?12:Math.min(12,Math.max(2.6,(o.trail??6)*.82+(o.ribbons?.length||0))),side=2*R*(tail+1.3),stick=o.stick||0,total=dur+Math.max(stick,170);
+  const R=D*(o.size||.3)/2,dart=o.edition&&o.shape==='arrow',tail=dart?(o.length||.85)*D/R:o.fivefold?12:Math.min(12,Math.max(2.6,(o.trail??6)*.82+(o.ribbons?.length||0))),side=2*R*(tail+1.3),stick=o.stick||0,total=dur+Math.max(stick,170);
   const at=k=>two(A.x+dx*k+nx*Math.sin(k*Math.PI)*arc,A.y+dy*k+ny*Math.sin(k*Math.PI)*arc);
-  const it=item(o.fivefold?'fivefold':'comet',A,R,side,side,o,o.fivefold?[tail,0,L/R]:[tail,o.ribbons?.length ? .9 : .25,o.shape ? .18 : 1]);const polys=shapes||[];
+  // A tangent-aligned trail never needs the full diameter of a square behind *and*
+  // in front of its head. Bound by the maximum turn angle of the parabolic arc.
+  const tight=o.edition&&!o.fivefold,reach=tail*.5,turn=Math.PI*Math.abs(arc)/L;
+  const w=tight?2*R*(2.44+reach*Math.min(1,Math.abs(dx/L)+turn)):side;
+  const h0=tight?2*R*(2.44+reach*Math.min(1,Math.abs(dy/L)+turn)):side;
+  const it=item(dart?'silverTrail':o.fivefold?'fivefold':'comet',A,R,w,h0,o,dart?[tail,dur/1000,0]:o.fivefold?[tail,o.edition?(o.length||1.1)*D/R:0,L/R]:[tail,o.ribbons?.length ? .9 : .25,o.shape ? .18 : 1]);const polys=shapes||[];
   spawn(d,[it,...polys.map(x=>x.it)],{dur:total,f:(p,P)=>{const ms=p*total,k=sat(ms/dur),c=at(k),h=Math.cos(k*Math.PI)*Math.PI*arc,ux=dx+nx*h,uy=dy+ny*h,n=Math.hypot(ux,uy)||1;
-   const end=Math.max(0,ms-dur);P.set(it.id,{...phase(k,ms/1000,smooth(ms/45)*smooth(1-end/170)*(o.shape==='arrow'?.48:1)),pos:position(c,side,side),axis:two(ux/n,uy/n)});
+   const end=Math.max(0,ms-dur);P.set(it.id,{...phase(k,ms/1000,smooth(ms/45)*(dart&&stick?smooth((stick-end)/230):smooth(1-end/170)*(o.shape==='arrow'&&!dart?.48:1))),pos:position(tight?two(c.x-ux/n*R*reach,c.y-uy/n*R*reach):c,w,h0),axis:two(ux/n,uy/n)});
    const rot=Math.atan2(uy,ux)/deg+(end&&stick?Math.sin(end*.05)*5*Math.exp(-end/140):0),alpha=end?(stick?smooth((stick-end)/230):0):smooth(ms/45);
    for(const q of polys)P.set(q.it.id,{x:c.x,y:c.y,r:rot,fo:q.fo*alpha,so:q.so*alpha});
   }});return dur;
  }
- return {cast,item,phase,emit,position,zoneItem,aura,flight,pathItem,mirrors};
+ cast.figure=(c,o,d)=>{
+  const D=dpi(),R=o.radius*(o.fit?2*(c.r||.5*D):D),W=R*(o.field?2.36:2.55);
+  const it=item(o.kind,c,R,W,W,o,[o.flash/o.duration,o.saved?1:0,(c.r||D*.5)/R]);
+  emit(it,o.duration,d,(p,t)=>phase(p,t,smooth(t/.071)*smooth((1-p)/.31)));
+  return 0;
+ };
+ function pendulum(c,o,d){
+  const D=dpi(),T=c.r||D*.5,hit=o.hitAt??1400,ms=Math.min(o.duration||2800,hit+550);
+  const R=Math.max(.31*D,.51*T),chain=(o.length||.75)*D+R;
+  const pivot=two(c.x+T*1.22,c.y-T*.81-chain*.64);
+  const center=two(pivot.x,pivot.y+chain*.60);
+  const it=item('pendulum',center,R,chain*1.26+R*3.1,chain*1.24+R*3.1,o,
+   [chain/R,(o.swing||28)*deg,hit/ms],two(6283.185/(o.period||1100),o.glitch?1:0));
+  emit(it,ms,d,(p,t)=>{
+   const release=smooth((t*1000-hit)/550);
+   const target=two(c.x,c.y-1.10*T-chain*.40);
+   const loc=two(center.x+(target.x-center.x)*release,center.y+(target.y-center.y)*release);
+   return {...phase(p,t,smooth(t/.21)*smooth(1-release)),pos:position(loc,it.width,it.height)};
+  });
+  return hit;
+ }
+ function filaments(A,B,o,d){
+  const D=dpi(),n=o.count||5,L=Math.hypot(B.x-A.x,B.y-A.y),R=Math.max(.36*D,.69*(B.r||D/2));
+  const fly=Math.max(220,L/D/(o.speed||10)*1000),wrap=o.wrapTime||450,lag=o.lag??35,fade=o.fade||500;
+  const ms=fly+wrap+(o.hold??400)+fade+lag*n;
+  const it=pathItem('filaments',A,B,R,o,[L/R,fly/ms,o.retract?-fade/ms:fade/ms],1.53*R);
+  emit(it,ms,d,(p,t)=>phase(p,t,smooth(t/.075)*smooth((1-p)/.14)));
+  return o.hitAt??fly+lag*(n-1)*.5+wrap*.6;
+ }
+ return {cast,item,phase,emit,position,zoneItem,aura,flight,pathItem,mirrors,pendulum,filaments};
 }
