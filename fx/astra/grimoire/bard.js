@@ -1,6 +1,11 @@
 // Материалы барда. Каждое тело компилируется отдельно. Размеры в радиусах,
 // p — доля анимации, t — секунды, y растёт вниз. У света premultiplied alpha.
 export const bardLib = `
+// Дальнее свечение уходит в ноль до кромки материала. Маска гасит все
+// четыре канала одновременно, в том числе у светлых полупрозрачных искр.
+float falloff(float radius,float startR,float endR) {
+  return 1.-smoothstep(startR,endR,radius);
+}
 float silk(float d,float w) {
   float k=d/w;
   return .72/(1.+k*k)+.28/(1.+.055*k*k);
@@ -13,7 +18,8 @@ float gem(float2 v) {
 float quaver(float2 v) {
   v=turn(v,.16);
   float2 h=turn(v-float2(-.135,.24),.4)*float2(.76,1.);
-  float stem=max(abs(v.x-.045)-.038,abs(v.y+.115)-.37);
+  float2 stemDist=abs(v-float2(.045,-.115))-float2(.038,.37);
+  float stem=length(max(stemDist,float2(0.)))+min(max(stemDist.x,stemDist.y),0.);
   float y=sat((v.y+.48)/.54);
   float flag=abs(v.x-.045-.28*sin(y*2.15))-.104*(1.-y);
   return min(length(h)-.16,min(stem,max(flag,abs(v.y+.21)-.27)));
@@ -22,7 +28,7 @@ float sparks(float2 pt,float t) {
   float2 cell=floor(pt);
   float z=hash(cell+seed);
   float2 v=fract(pt)-.25-.5*float2(z,hash(cell+17.));
-  return smoothstep(.34,.98,z)*gem(v*.63)*sq(.5+.5*cos(t*5.+z*28.));
+  return smoothstep(.34,.98,z)*gem(v*.63)*falloff(length(v),.12,.245)*sq(.5+.5*cos(t*5.+z*28.));
 }
 `;
 const travel = `
@@ -32,7 +38,8 @@ const travel = `
   float span=min(4.4,knobs.x*p+.28);
   if(u<-.86 || u>span || abs(v.y)>1.02)return float4(0);
   float tail=smoothstep(.0,.58,span-u)*(1.-smoothstep(.5,4.4,u));
-  tail*=smoothstep(-.86,-.46,u)*(1.-smoothstep(.55,1.02,abs(v.y)));
+  // Круглая головка без прямоугольного ореола, в том числе по диагонали.
+  tail*=falloff(length(float2(min(u,0.)*1.17,v.y)),.59,.99);
   float bend=sin(u*2.3-7.*t);
   float3 light=float3(0.);
 `;
@@ -132,7 +139,7 @@ export const bardBodies = {
   bardDeflect:`
     float d=r-.66-.29*p;
     float g=silk(d,.036)*(.12+.88*sq(sin(3.*a-3.*p)));
-    return lumen(glow(mix(dye,lit,p),g)+glow(lit,sparks(q*5.,t)*silk(d,.16)));
+    return lumen(glow(mix(dye,lit,p),g)+glow(lit,sparks(q*5.,t)*silk(d,.16)))*falloff(r,.94,1.18);
   `,
   // Восьмилучевая роза. Вложенные витражи расходятся от центра с разной
   // скоростью. Симметрия каждого яруса задаётся одним угловым сгибом.
@@ -144,9 +151,12 @@ export const bardBodies = {
     float scaleK=.038+.962*openK*(1.-closeK);
     float rad=r/scaleK;
     float2 xy=q/scaleK;
-    float bound=1.-smoothstep(.973,1.,edge);
+    // Квадрат остаётся у прицела. Витраж и его тень исчезают к краям,
+    // сохраняя световые дуги в углах области.
+    float2 fade=1.-smoothstep(float2(.78),float2(.986),abs(q));
+    float bound=fade.x*fade.y;
     float wave=silk(rad-.96,.024)*(.5+.5*cos(8.*a));
-    float4 shine=glow(float3(1.,.79,.44),gem(q*1.55)*(.65+2.*closeK));
+    float4 shine=glow(float3(1.,.79,.44),gem(q*1.55)*(.65+2.*closeK)*falloff(r,.22,.73));
     if(rad>1.47) return lumen(shine);
     float3 light=float3(0.);
     float halo=.0;
@@ -174,10 +184,10 @@ export const bardBodies = {
     }
     float2 corner=1.-abs(xy);
     float cornerLace=silk(length(corner)-.31,.009)+.63*silk(length(corner)-.36,.006);
-    float border=silk(edge-.958,.005)*(.42+.47*sq(cos(16.*a)));
+    float border=silk(rad-.885,.006)*(.16+.27*sq(cos(16.*a)));
     light+=float3(.96,.7,.35)*(cornerLace*.76+border)*openK*(1.-closeK);
     light+=lit*(.69*wave+sparks(turn(xy,t*.16)*10.,t)*.87);
-    float4 dusk=coat(ink,.27+.13*halo);
+    float4 dusk=coat(ink,(.27+.13*halo)*falloff(rad,.52,1.07));
     return lumen(shine+(dusk+float4(light,0.))*bound*(1.-smoothstep(1.28,1.47,rad)));
   `,
   bardLyre:`
@@ -196,7 +206,7 @@ export const bardBodies = {
     float frame=silk(harp,.025)*smoothstep(-.12,.0,top)+silk(top,.017)*(1.-smoothstep(.5,.53,x));
     float notes=sparks(turn(q,-t*.5)*4.,t)*(1.-smoothstep(.68,1.08,r));
     float ring=silk(r-.2-.75*k,.018)*(1.-smoothstep(.2,.6,p));
-    return lumen(glow(dye,frame+line+.62*ring)+glow(lit,notes+.52*frame+.76*line*twang+gem(float2(x-.405,top))));
+    return lumen(glow(dye,frame+line+.62*ring)+glow(lit,notes+.52*frame+.76*line*twang+gem(float2(x-.405,top))))*falloff(r,.94,1.18);
   `,
   bardPurify:`
     float w=smoothstep(.0,.81,p);
@@ -244,26 +254,27 @@ export const bardBodies = {
     float facet=sat(.6-4.*diamond)*(.3+.23*sin(19.*v.y+theta*3.));
     float ring=silk(r-.19-.68*b,.021)*sq(cos(theta*3.));
     float3 hue=mix(lit,dye,.5+.48*sin(6.*theta-5.*t));
-    return lumen(glow(hue,facet+line+ring)+glow(lit,gem(v)+sparks(q*5.-b,t)*silk(r-.68*b,.18)));
+    return lumen(glow(hue,facet+line+ring)+glow(lit,gem(v)+sparks(q*5.-b,t)*silk(r-.68*b,.18)))*falloff(r,.88,1.17);
   `,
   bardTrance:`
     float spiral=.5+.5*cos(a*2.+r*13.-t*2.7);
     float rim=silk(r-.79,.047);
     float4 base=coat(ink,.83*(1.-smoothstep(.73,.88,r)));
-    return lumen(base+glow(mix(dye,lit,r),smoothstep(.5,.89,spiral)*(1.-smoothstep(.59,.76,r))+.96*rim));
+    return lumen(base+glow(mix(dye,lit,r),smoothstep(.5,.89,spiral)*(1.-smoothstep(.59,.76,r))+.96*rim))*falloff(r,.84,1.07);
   `,
   bardNote:`
     float d=quaver(turn(q*.64,.22*sin(t*1.6)));
     float4 shadow=coat(ink,.92*(1.-smoothstep(.055,.108,d)));
     float bright=silk(q.y-.55*sin(t*1.65),.14);
-    return lumen(shadow+glow(mix(dye,lit,.38+.6*bright),1.-smoothstep(-.025,.012,d))+glow(dye,.4*silk(d,.056)));
+    float haze=.4*silk(d,.056)*falloff(d,.06,.29);
+    return lumen(shadow+glow(mix(dye,lit,.38+.6*bright),1.-smoothstep(-.025,.012,d))+glow(dye,haze))*falloff(r,.83,1.07);
   `,
   bardWings:`
     float x=abs(q.x);
     float y=q.y+.68*x*x+.045*sin(t*2.2);
     float k=smoothstep(.04,.31,x)*(1.-smoothstep(.64,.99,x))*(1.-smoothstep(.61,.91,abs(q.y)));
     float d=min(abs(y-.27),min(abs(y-.42)+max(.0,x-.8),abs(y-.56)+max(.0,x-.66)));
-    return lumen(coat(ink,.64*silk(d,.115)*k)+glow(mix(dye,lit,.46+.36*cos(7.*x-2.*t)),.99*silk(d,.032)*k));
+    return lumen(coat(ink,.64*silk(d,.115)*k)+glow(mix(dye,lit,.46+.36*cos(7.*x-2.*t)),.99*silk(d,.032)*k))*falloff(r,.82,1.02);
   `,
   // Локальный POST_PROCESS. Считываем кусочек уже видимого портрета в каждом
   // зеркале. Не нужны копии изображений, URL, загрузки или изменение оригинала.
@@ -284,7 +295,7 @@ export const bardBodies = {
     float h=hash(piece+idx);
     v+=j*(float2(h,hash(piece+8.))-.5)*1.4;
     float d=length(v);
-    if(d>1.31)return float4(0);
+    if(d>1.31 || r>=1.94)return float4(0);
     float ring=silk(d-.93,.046);
     float glint=silk(dot(v,turn(n,.76))-.54*sin(t*2.+idx),.092);
     float3 tint=mix(lit,dye,.48+.41*sin(3.*v.x+idx+t));
@@ -295,6 +306,6 @@ export const bardBodies = {
     float4 ghost=coat(img*.84+tint*(.17+.34*glint),fade);
     float4 rim=glow(tint,.79*ring+.15*silk(d-1.09,.033)+.87*crack);
     float4 spark=glow(lit,gem(v-n*.93)*.94);
-    return lumen((ghost+rim+spark)*(1.-smoothstep(.09,.99,j))*smoothstep(.64,.97,r)*(1.-smoothstep(1.05,1.31,d)));
+    return lumen((ghost+rim+spark)*(1.-smoothstep(.09,.99,j))*smoothstep(.64,.97,r)*falloff(d,1.05,1.31)*falloff(r,1.79,1.94));
   `
 };
