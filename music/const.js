@@ -21,10 +21,13 @@ export const DEF_POS = { right: 16, bottom: 92 };
 
 // PAD — прозрачный отступ вокруг плашки внутри окна (место для свечения)
 export const PAD = 12;
-export const PLATE = { big: { w: 404, h: 116 }, small: { w: 284, h: 44 } };
+export const PLATE = { big: { w: 404, h: 122 }, small: { w: 302, h: 52 } };
 export const SIZE = {
   big: { w: PLATE.big.w + PAD * 2, h: PLATE.big.h + PAD * 2 },
   small: { w: PLATE.small.w + PAD * 2, h: PLATE.small.h + PAD * 2 },
 };
 
 export const BIG_CHOICES = [4, 6, 10]; // сколько секунд плашка остаётся крупной
+
+// Не использовать сетевую рассылку для управления личными окнами.
+export const localKey = obr => CH + "/" + JSON.stringify([obr.room.id, obr.player.id]);

@@ -56,10 +56,25 @@ body.isgm .gm{display:block}
 
 <div id="now" class="empty"><div class="k" id="nowK">Сейчас звучит</div><div class="t" id="nowT">Ничего не играет</div><div class="p" id="nowP"></div></div>
 
+<h2>Плашка у меня</h2>
+<div class="actions">
+  <button class="alt" id="reshow">Показать снова</button>
+  <button class="alt" id="move">Переместить</button>
+  <button class="alt" id="resetPos">Сброс</button>
+</div>
+<select id="corner" aria-label="Быстрое размещение" style="width:100%;margin-top:7px;padding:6px;border-radius:8px;color:#ffe7b0;background:#191b29;border:1px solid #79603d">
+<option value="">Поставить в угол…</option><option value="tl">Слева вверху</option><option value="tr">Справа вверху</option><option value="bl">Слева внизу</option><option value="br">Справа внизу</option></select>
+<div class="hint">Для перемещения нажми на стрелки и выбери место кликом. Клик по маленькой плашке ненадолго увеличивает её. × скрывает плашку до следующего трека.</div>
+
+
 <div class="gm">
   <div id="nowRow"><button class="alt" id="pause" disabled>⏸ Пауза</button><button class="alt" id="clear" disabled>■ Убрать у всех</button></div>
 
-  <h2>Включить трек</h2>
+  <h2>Kenku FM</h2>
+  <button type="button" class="main" style="width:100%" id="sync">Подключить Kenku FM</button>
+  <div class="hint" id="syncInfo" role="status">Звук остаётся в Discord.</div>
+  <label style="margin-top:8px"><input type="checkbox" id="playlist"> Показывать название плейлиста</label>
+  <h2>Вручную</h2>
   <div class="field">
     <div class="inrow"><input id="title" type="text" maxlength="160" placeholder="Название трека" autocomplete="off"><button class="play" id="play">▶ Включить</button></div>
     <div class="field" style="margin:6px 0 0"><input id="sub" type="text" maxlength="80" placeholder="Подпись (необязательно): альбом, место, сцена" autocomplete="off" style="height:30px;font-size:12px"></div>
@@ -72,14 +87,6 @@ body.isgm .gm{display:block}
   <h2>Крупно держится</h2>
   <div class="seg" id="big"></div>
 </div>
-
-<h2>Плашка у меня</h2>
-<div class="actions">
-  <button class="alt" id="reshow">Показать снова</button>
-  <button class="alt" id="move">Переместить</button>
-  <button class="alt" id="resetPos">В угол</button>
-</div>
-<div class="hint">Клик по маленькой плашке ненадолго увеличивает её. × скрывает плашку до следующего трека.</div>
 
 <div id="toast" role="status"></div>
 <script type="module" src="./panel.js"></script>

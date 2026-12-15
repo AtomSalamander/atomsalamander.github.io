@@ -1,149 +1,79 @@
-// Фон: работает у каждого игрока. Следит за треком в метаданных комнаты и показывает плашку.
-// Трек включает мастер из панели (просто вписывает название) — никаких внешних программ и опросов.
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { META, CH, POP, POP_MOVE, LS_POS, LS_SEEN, LS_HIDDEN, DEF_POS, SIZE } from "./const.js";
+import { META, POP, POP_MOVE, LS_POS, LS_SEEN, LS_HIDDEN, DEF_POS, SIZE, localKey } from "./const.js";
+import { attach } from "./auto.js";
 
-const ls = {
-  get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
-};
-
-// Все операции с окнами — по очереди, чтобы они не перебивали друг друга.
-let queue = Promise.resolve();
-const run = fn => (queue = queue.then(fn).catch(e => console.warn("[music]", e)));
-
-let cur = null;        // текущий трек из комнаты
-let shown = null;      // "big" | "small" | null — что сейчас открыто
-let lastRaw = "";      // чтобы не разбирать одно и то же при каждом изменении метаданных комнаты
-
-let vp = null;         // размер экрана, кэшируем на пару секунд
-async function viewport() {
-  if (vp && Date.now() - vp.at < 2000) return vp;
-  let w = 1280, h = 800;
-  try { [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]); } catch (e) {}
-  return (vp = { w, h, at: Date.now() });
-}
-
-function position(size, w, h) {
-  const p = { ...DEF_POS, ...(ls.get(LS_POS, {}) || {}) };
-  return {
-    right: Math.round(Math.max(0, Math.min(w - size.w, +p.right || 0))),
-    bottom: Math.round(Math.max(0, Math.min(h - size.h, +p.bottom || 0))),
-  };
-}
-
-const hidden = () => cur && ls.get(LS_HIDDEN) === cur.id;
-const local = msg => OBR.broadcast.sendMessage(CH, msg, { destination: "LOCAL" }).catch(() => {});
-
-async function openPlate(mode) {
-  if (!cur || hidden()) return closePlate();
-  const { w, h } = await viewport();
-  const size = SIZE[mode];
-  const pos = position(size, w, h);
-  const q = new URLSearchParams({
-    mode, title: cur.title, pl: cur.playlist, p: cur.playing ? "1" : "0",
-    big: String(cur.big), id: cur.id,
-  });
-  if (shown) await OBR.popover.close(POP).catch(() => {});
-  shown = mode;
-  await OBR.popover.open({
-    id: POP,
-    url: `/music/plate.html?${q}`,
-    width: size.w,
-    height: size.h,
-    hidePaper: true,
-    disableClickAway: true,
-    marginThreshold: 0,
-    anchorReference: "POSITION",
-    anchorPosition: { left: w - pos.right, top: h - pos.bottom },
-    transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
-  }).catch(e => { shown = null; console.warn("[music] popover", e); });
-}
-
-async function closePlate() {
-  if (!shown) return;
-  shown = null;
-  await OBR.popover.close(POP).catch(() => {});
-}
-
-async function openMove() {
-  vp = null;
-  const { w, h } = await viewport();
-  const pos = position(SIZE.small, w, h);
-  await closePlate();
-  await OBR.popover.open({
-    id: POP_MOVE,
-    url: `/music/move.html?r=${pos.right}&b=${pos.bottom}`,
-    width: w,
-    height: h,
-    hidePaper: true,
-    disableClickAway: true,
-    marginThreshold: 0,
-    anchorReference: "POSITION",
-    anchorPosition: { left: w / 2, top: h / 2 },
-    transformOrigin: { horizontal: "CENTER", vertical: "CENTER" },
-  }).catch(e => console.warn("[music] move", e));
-}
-
-async function closeMove() {
-  await OBR.popover.close(POP_MOVE).catch(() => {});
-  if (cur && !hidden()) await openPlate("small");
-}
-
-// ---------- реакция на трек в комнате ----------
-async function onTrack(m) {
-  if (!m || typeof m !== "object" || !m.id || !m.title) {
-    if (cur) { cur = null; await closePlate(); }
-    return;
-  }
-  const prev = cur;
-  cur = {
-    id: String(m.id),
-    title: String(m.title).slice(0, 160),
-    playlist: String(m.playlist || "").slice(0, 80),
-    playing: m.playing !== false,
-    big: Math.max(2, Math.min(60, +m.big || 6)),
-  };
-  if (prev && ["id", "title", "playlist", "playing", "big"].every(k => prev[k] === cur[k])) return;
-  const newTrack = !prev || prev.id !== cur.id;
-  if (newTrack && ls.get(LS_HIDDEN) && ls.get(LS_HIDDEN) !== cur.id) ls.del(LS_HIDDEN);
-  if (hidden()) return closePlate();
-
-  // тот же трек (пауза / продолжить) — не переоткрываем окно, просто обновляем плашку
-  if (!newTrack && shown) return local({ op: "plateSet", id: cur.id, title: cur.title, pl: cur.playlist, p: cur.playing });
-
-  const fresh = ls.get(LS_SEEN) !== cur.id;
-  ls.set(LS_SEEN, cur.id);
-  await openPlate(fresh && cur.playing ? "big" : "small");
-}
-
-function onMeta(md) {
-  const m = md ? md[META] : null;
-  const raw = m ? JSON.stringify(m) : "";
-  if (raw === lastRaw) return;           // менялось что-то другое (инициатива, эффекты…) — нас не касается
-  lastRaw = raw;
-  run(() => onTrack(m));
-}
-
-// ---------- запуск ----------
-OBR.onReady(async () => {
-  OBR.broadcast.onMessage(CH, ev => {
-    const m = ev.data || {};
-    switch (m.op) {
-      case "compact": if (cur && shown === "big") run(() => openPlate("small")); break;
-      case "expand":  if (cur && shown !== "big") run(() => openPlate("big")); break;
-      case "close":   if (cur) ls.set(LS_HIDDEN, cur.id); run(closePlate); break;
-      case "move":    run(openMove); break;
-      case "place":
-        if (Number.isFinite(+m.right) && Number.isFinite(+m.bottom)) ls.set(LS_POS, { right: +m.right, bottom: +m.bottom });
-        run(closeMove); break;
-      case "cancelMove": run(closeMove); break;
-      case "reshow":  ls.del(LS_HIDDEN); if (cur) run(() => openPlate("small")); break;
-      case "resetPos": ls.del(LS_POS); if (cur && shown) run(() => openPlate(shown)); break;
-    }
-  });
-
-  OBR.room.onMetadataChange(onMeta);
-  try { onMeta(await OBR.room.getMetadata()); } catch (e) {}
+OBR.onReady(async()=>{
+ const bus = new BroadcastChannel(localKey(OBR));
+ // У каждой вкладки собственные дочерние окна, даже при двух открытых комнатах.
+ const windows = new BroadcastChannel(crypto.randomUUID());
+ const posKey = LS_POS+"."+OBR.player.id;
+ const read=(k,d=null)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+ let pos=read(posKey,read(LS_POS,DEF_POS)), cur=null,shown="",moving=false,prev="",queue=Promise.resolve(),token=0;
+ const hidden=()=>cur&&read(LS_HIDDEN)===cur.id;
+ const run=fn=>{queue=queue.then(fn).catch(e=>console.warn("music",e))};
+ const close=id=>OBR.popover.close(id).catch(()=>{});
+ const view=async()=>Promise.all([OBR.viewport.getWidth(),OBR.viewport.getHeight()]);
+ const open=(id,url,width,height,left,top)=>OBR.popover.open({id,url,width,height,
+   anchorPosition:{left,top},anchorReference:"POSITION",transformOrigin:{horizontal:"LEFT",vertical:"TOP"},
+   hidePaper:true,disableClickAway:true,marginThreshold:0});
+ async function hide(){if(shown){shown="";token++;await close(POP)}}
+ function refresh(){if(cur&&shown)windows.postMessage({op:"track",cur,token})}
+ async function show(mode){
+   if(moving)return;
+   if(!cur||hidden())return hide();
+   const [w,h]=await view(),width=Math.min(w,SIZE[mode].w),height=Math.min(h,SIZE[mode].h);
+   await hide();
+   const q=new URLSearchParams({mode,channel:windows.name,token:++token});
+   shown=mode;
+   try{await open(POP,"/music/plate.html?"+q,width,height,Math.max(0,Math.min(w-width,pos.corner?.endsWith("l")?16:w-width-pos.right)),Math.max(0,Math.min(h-height,pos.corner?.startsWith("t")?64:h-height-pos.bottom)))}
+   catch(e){shown="";throw e}
+ }
+ async function move(){
+   if(moving)return;
+   const [w,h]=await view();
+   const q=new URLSearchParams({channel:windows.name,r:pos.right,b:pos.bottom});
+   try{
+     await open(POP_MOVE,"/music/move.html?"+q,w,h,0,0);
+     moving=true;await hide();
+   }catch(e){await OBR.notification.show("Не удалось открыть перемещение. Повтори через панель музыки.","ERROR")}
+ }
+ async function update(m){
+   const old=cur;
+   cur=m?.id&&m.title?m:null;
+   if(!cur||hidden())return hide();
+   if(old?.id===cur.id&&shown)return refresh();
+   const fresh=read(LS_SEEN)!==cur.id;
+   save(LS_SEEN,cur.id);save(LS_HIDDEN,null);
+   await show(fresh&&cur.playing!==false?"big":"small")
+ }
+ function handle({data:m}){
+   if(!m?.op||m.op.startsWith("kenku"))return;
+   run(async()=>{
+     if(m.token!=null&&m.token!==token)return;
+     switch(m.op){
+       case "ready":return refresh();
+       case "compact":if(shown==="big")await show("small");break;
+       case "expand":if(shown==="small")await show("big");break;
+       case "close":if(cur)save(LS_HIDDEN,cur.id);return hide();
+       case "move":return move();
+       case "place":case "cancelMove":
+         if(!moving)return;
+         if(m.op==="place"&&Number.isFinite(m.right)&&Number.isFinite(m.bottom)){
+           pos={right:Math.max(0,m.right),bottom:Math.max(0,m.bottom)};save(posKey,pos);
+           save(LS_HIDDEN,null);
+         }
+         moving=false;await close(POP_MOVE);return show("small");
+       case "corner":
+         if(!["tl","tr","bl","br"].includes(m.corner))return;
+         pos={...DEF_POS,corner:m.corner};save(posKey,pos);save(LS_HIDDEN,null);return show("small");
+       case "resetPos":pos=DEF_POS;save(posKey,pos);if(shown)await show(shown);break;
+       case "reshow":save(LS_HIDDEN,null);return show("small");
+     }
+   });
+ }
+ windows.onmessage=handle;bus.onmessage=handle;attach(OBR,bus);
+ function meta(md){const m=md[META]||null,k=JSON.stringify(m);if(prev!==k){prev=k;run(()=>update(m))}}
+ OBR.room.onMetadataChange(meta);
+ const md=await OBR.room.getMetadata();if(!prev)meta(md);
 });

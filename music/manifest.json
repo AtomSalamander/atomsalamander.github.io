@@ -1,8 +1,8 @@
 {
   "name": "Музыка",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "manifest_version": 1,
-  "description": "Мастер вписывает название трека — у всех игроков появляется аккуратная плашка «сейчас звучит».",
+  "description": "Музыкальная плашка. Ручной режим и синхронизация с Kenku FM через помощник мастера.",
   "author": "DM",
   "icon": "/music/icon.svg",
   "background_url": "/music/background.html",

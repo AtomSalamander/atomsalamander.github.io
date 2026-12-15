@@ -1,5 +1,5 @@
 import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3";
-import { META, CH, LS_CFG, LS_HIST, DEF_CFG, BIG_CHOICES, HIST_MAX } from "./const.js";
+import { META, localKey, LS_CFG, LS_HIST, DEF_CFG, BIG_CHOICES, HIST_MAX } from "./const.js";
 
 const $ = s => document.querySelector(s);
 const ls = {
@@ -14,8 +14,26 @@ let now = null;   // то, что сейчас в комнате
 let ready = false;
 
 function toast(t) { const el = $("#toast"); el.textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => el.textContent = "", 3500); }
-const local = op => ready && OBR.broadcast.sendMessage(CH, { op }, { destination: "LOCAL" }).catch(() => {});
-const setNow = v => OBR.room.setMetadata({ [META]: v });
+let bus;
+const local = (op,args={}) => bus?.postMessage({ op,...args });
+let linked=false;
+$("#playlist").checked=cfg.playlist===true;
+$("#playlist").onchange=()=>{cfg.playlist=$("#playlist").checked; saveCfg();};
+
+$("#sync").onclick=async e=>{
+  if(!ready||!e.isTrusted)return;
+  if(linked)return local("kenkuStop");
+  const nonce=crypto.randomUUID();
+  ls.set("music.kenku.once", {nonce,time:Date.now()});
+  if(ls.get("music.kenku.once")?.nonce!==nonce)return toast("Разреши локальное хранилище для музыки");
+  $("#syncInfo").textContent="Жду ответа от фоновой вкладки…";
+  try{bus.postMessage({op:"kenkuStart",nonce})}
+  catch{toast("Обнови вкладку Owlbear")}
+};
+async function setNow(v){
+  await local("kenkuStop");
+  await OBR.room.setMetadata({[META]:v});
+}
 
 // ---------- недавние треки ----------
 const hist = () => (ls.get(LS_HIST, []) || []).filter(h => h && h.title);
@@ -53,7 +71,7 @@ for (const id of ["#title", "#sub"]) $(id).addEventListener("keydown", e => { if
 
 $("#pause").onclick = () => {
   if (!now) return;
-  setNow({ ...now, playing: now.playing === false, t: Date.now() }).catch(() => toast("Не удалось"));
+  setNow({ ...now, progress:(now.progress||0)+(now.playing&&now.duration?Math.max(0,Date.now()-now.t)/1000:0), playing: now.playing === false, t: Date.now() }).catch(() => toast("Не удалось"));
 };
 $("#clear").onclick = () => setNow(null).then(() => toast("Плашка убрана у всех")).catch(() => toast("Не удалось"));
 
@@ -77,7 +95,8 @@ function drawNow(m) {
 
 // ---------- плашка у меня ----------
 $("#reshow").onclick = () => { local("reshow"); toast("Плашка снова показана"); };
-$("#move").onclick = () => local("move");
+$("#corner").onchange=e=>{if(e.target.value)local("corner",{corner:e.target.value});e.target.value=""};
+$("#move").onclick = () => {if(!bus)return toast("Загрузка…");local("move");OBR.action.close().catch(()=>{});};
 $("#resetPos").onclick = () => { local("resetPos"); toast("Плашка возвращена к правому нижнему углу"); };
 
 drawCfg();
@@ -85,6 +104,14 @@ drawHist();
 
 OBR.onReady(async () => {
   ready = true;
+  bus=new BroadcastChannel(localKey(OBR));
+  bus.addEventListener("message",({data})=>{
+    if(data?.op!=="kenkuStatus")return;
+    linked=data.active;
+    $("#sync").textContent=linked?"Отключить синхронизацию":"Подключить Kenku FM";
+    $("#syncInfo").textContent=data.info+(linked?" · Ручное управление отключает связь.":"");
+  });
+  local("kenkuStatusRequest");
   const role = r => document.body.classList.toggle("isgm", r === "GM");
   try { role(await OBR.player.getRole()); } catch (e) {}
   OBR.player.onChange(p => role(p.role));

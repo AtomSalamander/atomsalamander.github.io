@@ -1,168 +1,95 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Cormorant+SC:wght@600;700&display=swap" media="print" onload="this.media='all'">
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--a:#F3D27A;--b:#C8912F;--g:#E8B44F;--ease:cubic-bezier(.2,.8,.2,1);--t:.6s}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
-body{font-family:"Cormorant Garamond",Georgia,"Times New Roman",serif;user-select:none;-webkit-user-select:none}
-
-/* плашка прижата к правому нижнему углу окна — так она уменьшается «в угол» */
-#plate{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;cursor:pointer;overflow:hidden;opacity:0;
-  border-radius:12px;
-  background:
-    radial-gradient(120% 110% at 0% 0%, color-mix(in srgb,var(--g) 20%,transparent) 0%, transparent 55%),
-    linear-gradient(180deg,#17110cF4,#0a0706F7);
-  border:1px solid color-mix(in srgb,var(--a) 62%,transparent);
-  box-shadow:0 0 0 3px #0a0706cc,0 0 0 4px color-mix(in srgb,var(--b) 50%,transparent),0 6px 14px -8px #000;
-  transition:width var(--t) var(--ease),height var(--t) var(--ease),padding var(--t) var(--ease),gap var(--t) var(--ease),border-radius var(--t) var(--ease),box-shadow var(--t) var(--ease)}
-#plate.big{width:404px;height:116px;padding:12px 10px 12px 20px;gap:16px;
-  box-shadow:0 0 0 3px #0a0706cc,0 0 0 4px color-mix(in srgb,var(--b) 65%,transparent),0 0 14px -2px color-mix(in srgb,var(--g) 70%,transparent)}
-#plate.small{width:284px;height:44px;padding:0 4px 0 12px;gap:10px;border-radius:10px}
-#plate:before{content:"";position:absolute;inset:5px;border-radius:8px;border:1px solid color-mix(in srgb,var(--a) 22%,transparent);pointer-events:none;transition:opacity var(--t)}
-#plate.small:before{opacity:0}
-/* блик при появлении */
-#plate:after{content:"";position:absolute;top:-30%;bottom:-30%;width:26%;left:-40%;transform:skewX(-18deg);pointer-events:none;
-  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--a) 20%,transparent),transparent)}
-
-.on #plate{opacity:1}
-.intro #plate{animation:enter .7s var(--ease) both}
-.intro #plate:after{animation:sheen 1.5s .45s ease-out 1 both}
-.quick #plate{animation:fade .2s ease-out both}
-@keyframes enter{from{opacity:0;transform:translateX(28px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes sheen{to{left:125%}}
-@keyframes fade{from{opacity:0}to{opacity:1}}
-
-/* эквалайзер */
-.eq{flex:none;display:flex;align-items:flex-end;gap:4px;height:34px;transition:height var(--t) var(--ease),gap var(--t) var(--ease)}
-.eq i{display:block;width:4px;height:100%;border-radius:2px;transform-origin:50% 100%;
-  background:linear-gradient(180deg,#FFF1C9,var(--a) 40%,var(--b));box-shadow:0 0 6px color-mix(in srgb,var(--g) 55%,transparent);
-  animation:eq 1.05s ease-in-out infinite;transition:width var(--t) var(--ease)}
-.eq i:nth-child(2){animation-duration:.82s;animation-delay:-.35s}
-.eq i:nth-child(3){animation-duration:1.2s;animation-delay:-.6s}
-.eq i:nth-child(4){animation-duration:.95s;animation-delay:-.15s}
-@keyframes eq{0%,100%{transform:scaleY(.28)}50%{transform:scaleY(1)}}
-.small .eq{height:18px;gap:2px}
-.small .eq i{width:3px}
-.paused .eq i{animation:none;transform:scaleY(.25);opacity:.55}
-
-/* текст */
-.txt{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;transition:padding var(--t) var(--ease)}
-.small .txt{padding-right:60px}
-.big .kicker{padding-right:60px}
-.kicker,.pl{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transition:max-height var(--t) var(--ease),opacity .35s ease,margin var(--t) var(--ease)}
-.kicker{max-height:18px;margin-bottom:2px;font:700 13px/18px "Cormorant SC",Georgia,serif;letter-spacing:.22em;text-transform:lowercase;color:color-mix(in srgb,var(--a) 82%,#fff)}
-.pl{max-height:18px;margin-top:3px;font:600 14px/18px "Cormorant Garamond",Georgia,serif;letter-spacing:.03em;color:#BFAE92}
-.pl:empty{display:none}
-#title{font:italic 700 30px/1.15 "Cormorant Garamond",Georgia,serif;color:#FFF4DC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:.1em;
-  text-shadow:0 0 14px color-mix(in srgb,var(--g) 55%,transparent),0 1px 0 #000;transition:font-size var(--t) var(--ease)}
-.small .kicker,.small .pl{max-height:0;opacity:0;margin:0}
-.small #title{font-size:19px !important;line-height:1.2;text-shadow:0 1px 0 #000}
-.paused #title{color:#D8CCB6}
-
-/* кнопки */
-.tools{position:absolute;top:8px;right:8px;display:flex;gap:0;transition:opacity .3s,top var(--t) var(--ease),right var(--t) var(--ease)}
-.small .tools{top:7px;right:4px}
-.tools button{width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:#A8977C;cursor:pointer;display:grid;place-items:center;transition:background .15s,color .15s}
-.tools button svg{width:16px;height:16px}
-.tools button:hover{background:#ffffff12;color:var(--a)}
-.tools button:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
-#plate:not(:hover):not(:focus-within) .tools{opacity:.55}
-
-@media (prefers-reduced-motion: reduce){
-  :root{--t:0s}
-  .intro #plate{animation:fade .3s both}
-  .intro #plate:after{animation:none}
-  .eq i{animation:none;transform:scaleY(.6)}
-}
-</style></head><body>
-<div id="plate" role="status" aria-live="polite">
-  <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div class="txt">
-    <div class="kicker" id="kicker">сейчас звучит</div>
-    <div id="title"></div>
-    <div class="pl" id="pl"></div>
-  </div>
-  <div class="tools">
-    <button id="mv" type="button" title="Переместить" aria-label="Переместить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
-    <button id="x" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  </div>
-</div>
+body{margin:0;overflow:hidden;color:#fff4d8;background:transparent;user-select:none;font:13px system-ui}
+#plate{position:fixed;inset:12px;display:flex;align-items:center;gap:14px;padding:12px 19px 12px 14px;cursor:pointer;border:1px solid #e8ba74;border-radius:20px 6px;
+background:radial-gradient(ellipse at 9% 12%,#265161,transparent 55%),radial-gradient(ellipse at 88% 110%,#462332,transparent 60%),#0a111f;
+box-shadow:0 0 0 2px #100e17,0 0 0 3px #906438,0 3px 12px #08080b90,inset 0 0 22px #0006;isolation:isolate;overflow:hidden;animation:enter .35s ease-out}
+#plate:before{content:"";position:absolute;inset:4px;pointer-events:none;border:1px solid #edc87e42;border-radius:16px 3px;z-index:-1}
+#sky{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+#sky circle{animation:light 3.2s ease-in-out infinite alternate}
+#crest{width:80px;flex:none;filter:drop-shadow(0 0 5px #69e1de4f)}
+#disc{transform-origin:42px 42px;animation:turn 33s linear infinite}
+#info{min-width:0;flex:1}
+#kicker{color:#f4cd83;letter-spacing:2px;text-transform:uppercase;font:700 10px/16px system-ui;letter-spacing:2px}
+#title{font:700 27px/1.26 Georgia,serif;text-shadow:0 2px 6px #0008;margin:4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pl{font:italic 14px Georgia,serif;color:#b9d8da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#time{display:flex;align-items:center;gap:8px;margin-top:8px;font:11px/14px system-ui;font-variant-numeric:tabular-nums;color:#efdfc3}
+#rail{height:3px;flex:1;background:#ffffff30;border-radius:5px}
+#fill{position:relative;height:100%;width:0;background:linear-gradient(90deg,#d47c44,#ffdf94);border-radius:4px}
+#fill:after{content:"";position:absolute;right:-3px;top:-2px;width:7px;height:7px;transform:rotate(45deg);background:#fff4cb;box-shadow:0 0 7px #ffba37}
+.tools{position:absolute;right:7px;top:5px;display:flex;z-index:2}
+button{color:#eed9ae;background:none;border:0;border-radius:7px;width:32px;height:30px;padding:6px;cursor:pointer;touch-action:manipulation}
+button:hover,button:focus-visible{background:#ffffff23;color:white}
+button svg{width:18px;height:18px;pointer-events:none}
+.small#plate{padding:3px 70px 3px 6px;gap:7px;border-radius:14px 5px}
+.small#plate:before{border-radius:10px 3px}
+.small #crest{width:40px}
+.small .tools{top:10px}
+.small #title{font-size:17px}
+.small :is(#pl,#kicker,time),#time[hidden]{display:none}
+.small #time{margin-top:0}
+.small #rail{height:2px}
+.small #fill:after{width:4px;height:4px;top:-1px}
+.paused #disc,.paused #strings path{animation-play-state:paused}
+.paused #strings{opacity:.4}
+#strings path{transform-origin:42px 50px;animation:pulse 1s ease-in-out infinite alternate}
+#strings path:nth-child(even){animation-duration:.46s}
+#strings path:nth-child(3n){animation-duration:.64s}
+@keyframes pulse{from{transform:scaleY(.28)}to{transform:scaleY(1)}}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes light{from{opacity:.2}to{opacity:1}}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+@media(max-width:370px){.big #crest{width:50px}.big#plate{gap:7px;padding-left:9px}.big #kicker{font-size:9px;letter-spacing:.5px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<body><div id="plate" hidden style="visibility:hidden">
+<svg id="sky" viewBox="0 0 404 122" preserveAspectRatio="none" aria-hidden="true">
+<path fill="none" stroke="#efd191" opacity=".19" d="M0 94Q104 154 143 16L166 0M320 122Q368 81 410 86M257 122L300 82L332 92L372 41L404 67M0 60L47 10L78 37L119 0"/>
+<g fill="#eac88d"><circle cx="300" cy="82" r="1.5"/><circle cx="332" cy="92" r="2"/><circle cx="372" cy="41" r="1.6"/><circle cx="136" cy="38" r="1.4"/><circle cx="232" cy="10" r="1"/><circle cx="85" cy="101" r="1.3"/></g></svg>
+<svg id="crest" viewBox="0 0 84 84" aria-hidden="true"><defs>
+<linearGradient id="gold" x2=".28" y2="1"><stop stop-color="#fff5c3"/><stop offset=".4" stop-color="#c7803d"/><stop offset=".7" stop-color="#ffdf92"/><stop offset="1" stop-color="#aa622e"/></linearGradient>
+<radialGradient id="night"><stop stop-color="#236878"/><stop offset="1" stop-color="#07111f"/></radialGradient>
+<path id="arm" d="M42 61Q26 59 26 44C26 34 19 30 25 23Q29 19 34 25Q29 23 28 28C28 33 33 34 32 43Q31 54 42 55Z"/>
+</defs>
+<circle cx="42" cy="42" r="36" fill="url(#night)" stroke="url(#gold)" stroke-width="1.4"/>
+<g id="disc" fill="none" stroke="#ffd785"><circle cx="42" cy="42" r="32" stroke-width="2" stroke-dasharray=".9 3.29"/><circle cx="42" cy="42" r="39" stroke-dasharray="19 5.5"/></g>
+<g fill="url(#gold)" stroke="#ffdfa1" stroke-width=".5"><use href="#arm"/><use href="#arm" transform="translate(84 0) scale(-1 1)"/><path d="M28 29H56V32H28ZM38 58H46L50 64H34Z"/></g>
+<path d="M42 13L44 19L50 21L44 23L42 28L40 23L34 21L40 19Z" fill="#ffffcd"/>
+<g id="strings" stroke="#84ffed" stroke-width="1.9" stroke-linecap="round"><path d="M35 48V39"/><path d="M38.5 49V35"/><path d="M42 50V33"/><path d="M45.5 49V36"/><path d="M49 48V40"/></g>
+</svg>
+<div id="info"><div id="kicker"></div><div id="title"></div><div id="pl"></div>
+<div id="time" hidden><time id="elapsed"></time><div id="rail"><div id="fill"></div></div><time id="left"></time></div></div>
+<div class="tools"><button id="mv" title="Переместить" aria-label="Переместить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2V22M2 12H22M8 6L12 2L16 6M8 18L12 22L16 18M6 8L2 12L6 16M18 8L22 12L18 16"/></svg></button>
+<button id="x" title="Скрыть до следующего трека" aria-label="Скрыть"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M5 5L19 19M19 5L5 19"/></svg></button></div></div>
 <script type="module">
-import { CH, SDK } from "./const.js";
-
-const $ = s => document.querySelector(s);
-const q = new URLSearchParams(location.search);
-const mode = q.get("mode") === "big" ? "big" : "small";
-const id = q.get("id") || "";
-const bigMs = Math.max(2, Math.min(60, +q.get("big") || 6)) * 1000;
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const plate = $("#plate");
-plate.classList.add(mode);
-function setText(title, pl, playing) {
-  title = String(title || "Без названия").slice(0, 160); pl = String(pl || "").slice(0, 80);
-  plate.classList.toggle("paused", !playing);
-  $("#title").textContent = title;
-  $("#title").title = pl ? `${title} — ${pl}` : title;
-  $("#kicker").textContent = playing ? "сейчас звучит" : "пауза";
-  $("#pl").textContent = pl;
+const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);
+const bus=new BroadcastChannel(q.get("channel")),token=Number(q.get("token")),big=q.get("mode")==="big";
+const send=op=>bus.postMessage({op,token}),plate=$("plate");
+plate.className=big?"big":"small";
+let track,compact,clock;
+function time(t){return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")}
+function tick(){
+ if(!track?.duration)return;
+ const elapsed=track.playing?Math.max(0,(Date.now()-track.t)/1000):0;
+ let t=(track.progress||0)+elapsed;
+ t=track.loop?t%track.duration:Math.min(t,track.duration);
+ $("fill").style.width=(100*t/track.duration)+"%";
+ $("elapsed").textContent=time(t);
+ $("left").textContent="−"+time(Math.ceil(track.duration-t));
 }
-setText(q.get("title"), q.get("pl"), q.get("p") !== "0");
-
-// связь с Owlbear (вне Owlbear страница просто показывает плашку)
-let OBR = null;
-const ready = window.parent !== window
-  ? import(SDK).then(m => { OBR = m.default; return new Promise(r => OBR.isReady ? r() : OBR.onReady(r)); }).catch(() => {})
-  : Promise.resolve();
-const send = op => ready.then(() => OBR && OBR.broadcast.sendMessage(CH, { op }, { destination: "LOCAL" })).catch(() => {});
-// пауза / продолжить того же трека приходит сообщением — окно не перезагружается
-ready.then(() => OBR && OBR.broadcast.onMessage(CH, ev => {
-  const m = ev.data || {};
-  if (m.op === "plateSet" && m.id === id) { setText(m.title, m.pl, m.p !== false); if (plate.classList.contains("big")) fit(); }
-}));
-
-// уменьшаем шрифт длинного названия в крупном режиме
-function fit() {
-  const el = $("#title");
-  el.style.transition = "none";
-  let s = 30; el.style.fontSize = s + "px";
-  while (el.scrollWidth > el.clientWidth + 1 && s > 19) { s -= 1; el.style.fontSize = s + "px"; }
-  void el.offsetWidth;
-  el.style.transition = "";
-}
-
-let shrinking = false, timer = 0;
-function shrink() {
-  if (shrinking) return;
-  shrinking = true;
-  clearTimeout(timer);
-  plate.classList.replace("big", "small");
-  setTimeout(() => send("compact"), reduced ? 60 : 680);
-}
-
-function start() {
-  if (mode === "big") {
-    fit();
-    document.body.classList.add("on", "intro");
-    timer = setTimeout(shrink, bigMs);
-  } else {
-    document.body.classList.add("on", "quick");
-  }
-}
-const fonts = document.fonts ? document.fonts.ready : Promise.resolve();
-if (mode === "big") Promise.race([fonts, new Promise(r => setTimeout(r, 250))]).then(start); else start();
-if (mode === "big" && document.fonts) document.fonts.ready.then(() => { if (plate.classList.contains("big")) fit(); });
-
-// клик по плашке: крупная → сразу уменьшить, маленькая → на пару секунд увеличить
-plate.addEventListener("click", e => {
-  if (e.target.closest("button")) return;
-  if (plate.classList.contains("big")) shrink(); else send("expand");
-});
-$("#x").addEventListener("click", () => {
-  if (OBR) send("close"); else plate.style.display = "none";
-});
-$("#mv").addEventListener("click", () => send("move"));
-</script>
-</body></html>
+bus.onmessage=({data:m})=>{
+ if(m.op!=="track"||m.token!==token)return;
+ const first=!track;track=m.cur;plate.hidden=false;plate.style.visibility="";
+ plate.classList.toggle("paused",!track.playing);
+ $("title").textContent=track.title;$("title").title=track.title;
+ $("pl").textContent=track.playlist||"";
+ $("kicker").textContent=track.playing?"Сейчас звучит":"Пауза";
+ $("time").hidden=!track.duration;
+ if(big){let s=27;const t=$("title");t.style.fontSize=s+"px";while(t.scrollWidth>t.clientWidth&&s>17)t.style.fontSize=--s+"px"}
+ clearInterval(clock);tick();if(track.duration&&track.playing)clock=setInterval(tick,250);
+ if(first&&big)compact=setTimeout(()=>send("compact"),(track.big||6)*1000);
+};
+plate.onclick=e=>{clearTimeout(compact);send(e.target.closest("#mv")?"move":e.target.closest("#x")?"close":big?"compact":"expand")};
+send("ready");
+</script></body></html>
