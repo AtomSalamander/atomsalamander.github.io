@@ -17,7 +17,8 @@ button:disabled{opacity:.45;cursor:default}
   <div class="row"><button class="alt" id="full">На весь экран</button><button class="alt" id="close">Закрыть</button></div>
 </div>
 <div id="tab" style="display:none;margin-bottom:8px">
-  <div style="font-size:12px;color:#9a9cc0;margin-bottom:4px">Трекер в отдельной вкладке:</div>
+  <button id="direct">Открыть в отдельной вкладке</button>
+  <div id="hint" style="font-size:12px;color:#ccc;margin-bottom:4px">Старая ссылка через ntfy.sh:</div>
   <input id="url" readonly style="width:100%;box-sizing:border-box;padding:6px;border-radius:8px;border:1px solid #ffffff30;background:#0d0e20;color:#ece9ff;font:11px system-ui;margin-bottom:6px">
   <button class="alt" id="copy">Скопировать ссылку на трекер</button>
 </div>
@@ -43,6 +44,13 @@ async function closeAll(){try{await OBR.popover.close(TID)}catch(e){}try{await O
 OBR.onReady(async()=>{
   if(await OBR.player.getRole()==="GM"){
     $("gm").style.display="block";
+    $("direct").onclick=()=>{
+      const key=crypto.randomUUID();
+      ls("dnd-direct:"+OBR.room.id,key);
+      const tab=window.open("/tracker.html?direct=1#"+key,"_blank");
+      $("hint").textContent=tab?"Дождись отметки «В комнате» в новой вкладке.":"Разреши всплывающие окна для Owlbear и повтори.";
+      OBR.action.setHeight(document.body.scrollHeight+8).catch(()=>{});
+    };
     $("side").onclick=async()=>{
       await closeAll();
       const w=await OBR.viewport.getWidth(),h=await OBR.viewport.getHeight();
