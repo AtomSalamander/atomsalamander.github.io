@@ -75,7 +75,7 @@ function relay(isGM) {
   es = new EventSource(`${NT}${code}/sse?since=5m`);
   es.onmessage = async ev => {
     try {
-      const m = JSON.parse(ev.data); if (m.event && m.event !== "message") return;
+      if(ev.target!==es)return; const m = JSON.parse(ev.data); if (m.event && m.event !== "message") return;
       const P = JSON.parse(m.message);
       if (!P || P.v !== 1 || !Array.isArray(P.chips)) return;
       if (JSON.stringify(P) === JSON.stringify(data)) return;
@@ -85,14 +85,32 @@ function relay(isGM) {
 }
 
 OBR.onReady(async () => {
-  let isGM = false;
+  let isGM = false, direct=null, queue=Promise.resolve();
+  const keyName="dnd-direct:"+OBR.room.id;
+  function detach(){direct=null;relay(isGM)}
+  addEventListener("message",e=>{
+    const m=e.data;
+    if(!isGM||e.origin!==location.origin||!e.source||!m||m.type!=="initiative:direct"||!m.key||m.key!==lg(keyName))return;
+    if(direct && direct!==e.source && !direct.closed && directKey===m.key)return;
+    direct=e.source;directKey=m.key;relay(false);
+    const reply=(status)=>e.source.postMessage({type:"initiative:ack",key:m.key,seq:m.seq,status},location.origin);
+    if(!m.payload){reply("ready");return}
+    const p=m.payload;
+    if(p.v!==1||!Array.isArray(p.chips)||!Array.isArray(p.fx))return;
+    queue=queue.then(async()=>{
+      if(!isGM||direct!==e.source||m.key!==lg(keyName))return;
+      try{await OBR.room.setMetadata({[KEY]:p});reply("ok")}catch{reply("failed")}
+    }).catch(()=>{});
+  });
+  let directKey="";
+  setInterval(()=>{if(direct&&direct.closed)detach()},2000);
   try { isGM = (await OBR.player.getRole()) === "GM"; } catch (e) {}
   try { data = (await OBR.room.getMetadata())[KEY] || null; } catch (e) {}
   OBR.room.onMetadataChange(m => { const was = active(); data = m[KEY] || null; if (active() !== was) sync(); });
-  OBR.player.onChange(p => { const gm = p.role === "GM"; if (gm !== isGM) { isGM = gm; relay(isGM); } });
+  OBR.player.onChange(p => { const gm = p.role === "GM"; if (gm !== isGM) { isGM = gm; detach(); } });
   addEventListener("storage", e => {
     if (!e.key || e.key.startsWith("dndbar_")) sync();
-    if (!e.key || e.key === "dnd_room") relay(isGM);
+    if (!direct && (!e.key || e.key === "dnd_room")) relay(isGM);
   });
   // размер окна карты и истечение «ухода вниз» проверяем раз в полсекунды (пара лёгких запросов)
   setInterval(sync, 500);
