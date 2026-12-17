@@ -809,6 +809,42 @@ if(framed){
     window.obrPublish=P=>{if(ok)OBR.room.setMetadata({[KEY]:P}).catch(()=>{})};
     OBR.onReady(async()=>{if(await OBR.player.getRole()!=="GM")return;ok=true;toast("🦉 Связь с Owlbear установлена");if(window._pub)window.obrPublish(window._pub)});
   }catch(e){}
+}else if(new URLSearchParams(location.search).has("direct")){
+  const key=location.hash.slice(1),badge=document.createElement("div");
+  badge.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99;padding:5px 12px;border-radius:20px;background:#14162e;font:600 12px system-ui";
+  document.body.appendChild(badge);
+  function show(msg,color="#ffcc88"){badge.textContent="🦉 "+msg;badge.style.color=color}
+  let room=null,peer=null,seq=0,last=0,confirmed=-1,pending=0;
+  try{room=window.opener?.top}catch{}
+  const post=(w,payload)=>w.postMessage({type:"initiative:direct",key,seq,payload},location.origin);
+  function find(w,depth=0){
+    if(!w||depth>5)return;
+    try{if(w.location.origin===location.origin)post(w)}catch{}
+    try{for(let i=0;i<w.length;i++)find(w[i],depth+1)}catch{}
+  }
+  function send(){
+    clearTimeout(pending);
+    if(!peer||peer.closed){peer=null;find(room);return}
+    if(confirmed!==seq&&window._pub)post(peer,window._pub);
+  }
+  window.obrPublish=()=>{seq++;show("Отправка…");clearTimeout(pending);pending=setTimeout(send,160)};
+  addEventListener("message",e=>{
+    const m=e.data;
+    if(!room||!e.source||e.source.top!==room||e.origin!==location.origin||m?.type!=="initiative:ack"||m.key!==key)return;
+    peer=e.source;last=Date.now();
+    if(m.status==="ready"){send();return}
+    if(seq!==m.seq)return;
+    if(m.status==="ok"){confirmed=seq;show("✓ В комнате","#7be3b9")}
+    else show("Не удалось обновить комнату","#ff9a94");
+  });
+  show("Подключение…");find(room);
+  const started=Date.now();
+  setInterval(()=>{
+    if(Date.now()-(last||started)>7000){
+      peer=null;confirmed=-1;show("Нет связи · открой через Инициативу в Owlbear","#ff9a94");
+    }
+    if(peer&&!peer.closed)post(peer);else find(room);
+  },3000);
 }else{
   // обычная вкладка: шлём через ntfy.sh, а расширение у мастера передаёт в комнату
   const q=new URLSearchParams(location.search).get("room");
